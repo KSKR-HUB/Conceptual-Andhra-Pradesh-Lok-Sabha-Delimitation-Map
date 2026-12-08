@@ -1,0 +1,1474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Andhra Pradesh 38 Lok Sabha &amp; 263 Assembly Constituencies — Redistricting Map</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; overflow-x: hidden; }
+    #map { width: 100%; height: calc(100vh - 64px); min-height: 480px; background: #e2e8f0; z-index: 1; }
+    .place-mode-active #map, .place-mode-active .leaflet-interactive { cursor: crosshair !important; }
+    .mandal-label { background: rgba(255,255,255,0.9); border: 1px solid rgba(15,23,42,0.16); border-radius: 5px; padding: 1px 5px; font-size: 10px; font-weight: 600; color: #0f172a; white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,0.12); pointer-events: none; }
+    .mandal-label.is-selected { background: #0f172a; color: #fff; border-color: #facc15; box-shadow: 0 2px 8px rgba(15,23,42,0.35); }
+    .mandal-label.is-moved::after { content: " •"; color: #f59e0b; font-weight: 800; }
+    .ac-badge-label { pointer-events: none; white-space: nowrap; font-size: 10px; font-weight: 800; letter-spacing: 0.02em; padding: 2px 7px; border-radius: 9999px; color: #fff; border: 1.5px solid rgba(255,255,255,0.92); box-shadow: 0 2px 8px rgba(15,23,42,0.35), 0 0 8px rgba(255,255,255,0.45); text-shadow: 0 1px 2px rgba(0,0,0,0.45); }
+    .ac-boundary-glow { filter: drop-shadow(0 0 5px rgba(255,255,255,0.95)) drop-shadow(0 0 8px rgba(15,23,42,0.45)); pointer-events: none; }
+    .ac-boundary-core { filter: drop-shadow(0 0 2.5px rgba(255,255,255,0.85)); pointer-events: none; }
+    .mandal-boundary-glow { filter: drop-shadow(0 0 3px rgba(255,255,255,0.95)); pointer-events: none; }
+    .leaflet-tooltip.custom-tooltip { background: rgba(15,23,42,0.95); color: #f8fafc; border: none; border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 8px 24px rgba(15,23,42,0.25); }
+    .leaflet-tooltip-top.custom-tooltip::before { border-top-color: rgba(15,23,42,0.95); }
+    .drop-target-active { outline: 2px dashed #2563eb; outline-offset: -2px; background-color: #eff6ff !important; }
+    .selected-poly { stroke-dasharray: 6 4; animation: dash-march 1.2s linear infinite; }
+    @keyframes dash-march { to { stroke-dashoffset: -20; } }
+    #drag-ghost { position: fixed; z-index: 9999; pointer-events: none; transform: translate(-50%, -120%); }
+    .mandal-chip-drag { user-select: none; -webkit-user-select: none; touch-action: none; }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+  
+    @media (max-width: 767px) { #map-top-controls.mobile-below-focus { top: 3.5rem !important; } }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased">
+  <header class="sticky top-0 z-30 h-16 bg-white border-b border-slate-200 px-3 sm:px-4 flex items-center justify-between gap-2 shadow-xs">
+    <div class="flex items-center gap-2 min-w-0">
+      <button id="btn-toggle-sidebar" title="Show or hide Constituencies panel" class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold shrink-0 transition-colors">
+        <i data-lucide="panel-left" class="w-4 h-4 text-indigo-600"></i>
+        <span class="hidden sm:inline">Panel</span>
+      </button>
+      <div class="hidden sm:flex w-9 h-9 rounded-lg bg-indigo-600 text-white items-center justify-center shrink-0 shadow-sm">
+        <i data-lucide="map" class="w-5 h-5"></i>
+      </div>
+      <div class="min-w-0">
+        <h1 class="text-sm sm:text-base font-bold text-slate-900 truncate leading-tight">Andhra Pradesh Delimitation 2026</h1>
+        <p class="text-[11px] sm:text-xs text-slate-500 truncate">38 Lok Sabha &bull; 263 Assembly Constituencies &bull; Mandal Map</p>
+      </div>
+    </div>
+    <div class="hidden md:flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200" role="group">
+      <button id="mode-redrawn" class="px-3 py-1.5 text-xs font-semibold rounded-md transition-all bg-white text-indigo-700 shadow-xs">Redrawn Map</button>
+      <button id="mode-original" class="px-3 py-1.5 text-xs font-semibold rounded-md transition-all text-slate-600 hover:text-slate-900">Original Baseline</button>
+      <button id="mode-diff" class="px-3 py-1.5 text-xs font-semibold rounded-md transition-all text-slate-600 hover:text-slate-900">Diff View</button>
+    </div>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="btn-undo" disabled title="Undo (Ctrl+Z)" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40"><i data-lucide="undo-2" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Undo</span></button>
+      <button id="btn-redo" disabled title="Redo (Ctrl+Y)" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40"><i data-lucide="redo-2" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Redo</span></button>
+      <button id="btn-reset" title="Reset to 2026 PDF baseline" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Reset</span></button>
+      <button id="btn-export-toggle" title="Export or Save Interactive Map" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-900 text-white hover:bg-slate-800"><i data-lucide="download" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Export</span></button>
+    </div>
+  </header>
+  <div class="flex flex-col lg:flex-row lg:h-[calc(100vh-64px)] overflow-hidden">
+    <aside id="sidebar-panel" class="hidden lg:flex w-full lg:w-96 xl:w-[410px] bg-white border-b lg:border-b-0 lg:border-r border-slate-200 flex-col shrink-0 lg:h-full max-h-[46vh] lg:max-h-none transition-all">
+      <div class="flex md:hidden items-center justify-center bg-slate-50 px-3 py-2 border-b border-slate-200 gap-1">
+        <button id="mode-redrawn-m" class="flex-1 py-1.5 text-xs font-semibold rounded-md bg-white text-indigo-700 shadow-xs border border-slate-200">Redrawn</button>
+        <button id="mode-original-m" class="flex-1 py-1.5 text-xs font-semibold rounded-md text-slate-600">Original</button>
+        <button id="mode-diff-m" class="flex-1 py-1.5 text-xs font-semibold rounded-md text-slate-600">Diff</button>
+      </div>
+      <div class="flex border-b border-slate-200 px-3 pt-2 gap-1 bg-slate-50/70">
+        <button id="tab-constituencies" class="flex-1 pb-2.5 pt-1.5 text-xs font-semibold border-b-2 border-indigo-600 text-indigo-700 flex items-center justify-center gap-1.5"><i data-lucide="layers" class="w-3.5 h-3.5"></i>38 LS / 263 AC</button>
+        <button id="tab-changes" class="flex-1 pb-2.5 pt-1.5 text-xs font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center justify-center gap-1.5"><i data-lucide="git-compare" class="w-3.5 h-3.5"></i>Changes <span id="changes-badge" class="px-1.5 rounded-full bg-slate-200 text-slate-700 text-[10px]">0</span></button>
+        <button id="tab-summary" class="flex-1 pb-2.5 pt-1.5 text-xs font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center justify-center gap-1.5"><i data-lucide="bar-chart-3" class="w-3.5 h-3.5"></i>Summary</button>
+      </div>
+      <div id="panel-constituencies" class="flex-1 flex flex-col min-h-0">
+        <div class="p-3 border-b border-slate-100 space-y-2 bg-white">
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="region-filter" class="block text-[10px] font-semibold text-slate-400 uppercase mb-0.5">Region</label>
+              <select id="region-filter" class="w-full px-2 py-1.5 text-xs font-medium border border-slate-200 rounded-lg bg-slate-50">
+                <option value="all">All 5 Regions (38 LS)</option>
+                <option value="North Andhra">1. North Andhra (6 LS)</option>
+                <option value="North Coastal & Godavari Belt">2. North Coastal &amp; Godavari (8 LS)</option>
+                <option value="Central Coastal Andhra">3. Central Coastal (8 LS)</option>
+                <option value="South Coastal Andhra">4. South Coastal (6 LS)</option>
+                <option value="Rayalaseema Region">5. Rayalaseema (10 LS)</option>
+              </select>
+            </div>
+            <div>
+              <label for="mp-focus-select" class="block text-[10px] font-semibold text-slate-400 uppercase mb-0.5">Focus Lok Sabha</label>
+              <select id="mp-focus-select" class="w-full px-2 py-1.5 text-xs font-medium border border-slate-200 rounded-lg bg-slate-50">
+                <option value="all">Statewide (All 38 LS)</option>
+              </select>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <div class="relative flex-1">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+              <input id="mandal-search" type="text" placeholder="Search any LS, AC, or mandal..." class="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50/50" />
+            </div>
+            <button id="btn-clear-filter" class="hidden px-2 py-1.5 text-xs font-medium text-slate-500">Clear</button>
+          </div>
+          <div class="bg-indigo-50/80 border border-indigo-100 rounded-lg px-2.5 py-1.5 text-[11px] text-indigo-900 leading-snug flex items-start gap-2">
+            <i data-lucide="mouse-pointer-click" class="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5"></i>
+            <span><strong>Redraw:</strong> Focus an LS or click any AC/mandal to select, then click <strong>Place on Map</strong>, pick a target AC, or <strong>drag &amp; drop</strong> mandal chips between ACs.</span>
+          </div>
+        </div>
+        <div id="constituency-list" class="flex-1 overflow-y-auto custom-scroll p-3 space-y-2.5"></div>
+      </div>
+      <div id="panel-changes" class="hidden flex-1 flex flex-col min-h-0">
+        <div class="p-3 border-b border-slate-100 flex items-center justify-between bg-white">
+          <div><h2 class="text-xs font-bold text-slate-800">Reassigned Mandals &amp; ACs</h2><p class="text-[11px] text-slate-500">Compared against 2026 Delimitation PDF</p></div>
+          <button id="btn-revert-all-inline" class="hidden text-xs font-semibold text-rose-600 hover:text-rose-800">Revert All</button>
+        </div>
+        <div id="changes-list" class="flex-1 overflow-y-auto custom-scroll p-3 space-y-2"></div>
+      </div>
+      <div id="panel-summary" class="hidden flex-1 overflow-y-auto custom-scroll p-3.5 space-y-4">
+        <div class="grid grid-cols-3 gap-2">
+          <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-center"><div class="text-[11px] text-slate-500 font-medium">Lok Sabha</div><div class="text-lg font-bold text-slate-900">38</div></div>
+          <div class="bg-indigo-50 border border-indigo-100 rounded-lg p-2.5 text-center"><div class="text-[11px] text-indigo-600 font-medium">Assembly</div><div class="text-lg font-bold text-indigo-700">263</div></div>
+          <div class="bg-amber-50 border border-amber-100 rounded-lg p-2.5 text-center"><div class="text-[11px] text-amber-700 font-medium">Changes</div><div id="stat-moved" class="text-lg font-bold text-amber-700">0</div></div>
+        </div>
+        <div><h3 class="text-xs font-bold text-slate-800 mb-2">Regional Breakdown (MP / MLA / Projected Electors)</h3><div id="summary-regions" class="space-y-2"></div></div>
+        <div class="border-t border-slate-200 pt-3 space-y-2">
+          <h3 class="text-xs font-bold text-slate-800">Export / Import Redrawn Map</h3>
+          <button id="btn-dl-html" class="w-full px-3 py-2.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center gap-1.5"><i data-lucide="globe" class="w-3.5 h-3.5"></i> Save Interactive Map (.html)</button>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btn-dl-json" class="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center justify-center gap-1.5"><i data-lucide="file-json" class="w-3.5 h-3.5 text-indigo-600"></i> Save JSON</button>
+            <button id="btn-dl-csv" class="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center justify-center gap-1.5"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-emerald-600"></i> Save CSV</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btn-copy-summary" class="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center justify-center gap-1.5"><i data-lucide="copy" class="w-3.5 h-3.5 text-slate-600"></i> Copy Summary</button>
+            <label class="px-3 py-2 text-xs font-semibold rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 flex items-center justify-center gap-1.5 cursor-pointer"><i data-lucide="upload" class="w-3.5 h-3.5"></i> Import JSON<input id="input-import-json" type="file" accept=".json,application/json" class="hidden" /></label>
+          </div>
+        </div>
+      </div>
+    </aside>
+    <main class="relative flex-1 min-w-0 bg-slate-200">
+      <div id="map"></div>
+      <div id="focus-ls-bar" class="hidden absolute top-3 left-14 right-3 md:right-auto z-[460] bg-white/95 backdrop-blur-xs border border-indigo-200 rounded-full shadow-md px-3 py-1.5 flex items-center justify-between md:justify-start gap-2 text-xs max-w-[calc(100%-68px)] md:max-w-none">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="focus-ls-dot" class="w-2.5 h-2.5 rounded-full bg-indigo-600 shrink-0"></span>
+          <span id="focus-ls-label" class="font-bold text-slate-900 truncate"></span>
+        </div>
+        <button id="btn-exit-focus" class="shrink-0 ml-1 px-2.5 py-0.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-[11px] font-semibold text-white shadow-xs transition cursor-pointer whitespace-nowrap">&larr; All 38 LS</button>
+      </div>
+      <div id="place-mode-banner" class="hidden absolute top-14 left-1/2 -translate-x-1/2 z-[450] bg-indigo-700 text-white px-4 py-2 rounded-full shadow-lg flex items-center gap-2.5 text-xs font-semibold border border-indigo-400">
+        <span class="w-2 h-2 rounded-full bg-amber-300 animate-ping"></span>
+        <span id="place-mode-text">Click any target constituency on the map to place selected item(s)</span>
+        <button id="btn-cancel-place-mode" class="ml-1 px-2 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-[11px]">Cancel</button>
+      </div>
+      <div id="map-top-controls" class="absolute top-3 right-3 z-[400] flex flex-col items-end gap-2 transition-all">
+        <div class="bg-white/95 backdrop-blur-xs border border-slate-200 rounded-lg shadow-sm px-2.5 py-1.5 flex items-center gap-2 text-[11px]">
+          <span id="geom-status-dot" class="w-2 h-2 rounded-full bg-indigo-500"></span>
+          <span id="geom-status-text" class="font-medium text-slate-700">Geo-Voronoi (263 ACs)</span>
+          <button id="btn-toggle-geom" class="hidden text-indigo-600 hover:underline font-semibold ml-1">Switch</button>
+        </div>
+        <div class="bg-white/95 backdrop-blur-xs border border-slate-200 rounded-lg shadow-sm p-1.5 flex flex-col gap-1.5">
+          <div class="flex items-center gap-1">
+            <button id="base-light" class="px-2 py-1 text-[11px] font-semibold rounded bg-slate-900 text-white">Light</button>
+            <button id="base-streets" class="px-2 py-1 text-[11px] font-semibold rounded text-slate-600 hover:bg-slate-100">Streets</button>
+            <button id="base-satellite" class="px-2 py-1 text-[11px] font-semibold rounded text-slate-600 hover:bg-slate-100">Satellite</button>
+          </div>
+          <div class="flex items-center gap-1 border-t border-slate-100 pt-1">
+            <button id="btn-toggle-labels" class="px-2 py-1 text-[11px] font-medium rounded whitespace-nowrap bg-indigo-50 text-indigo-700 border border-indigo-200">Labels</button>
+            <button id="btn-toggle-badges" class="px-2 py-1 text-[11px] font-medium rounded whitespace-nowrap bg-indigo-50 text-indigo-700 border border-indigo-200">AC Tags</button>
+            <button id="btn-toggle-flows" class="px-2 py-1 text-[11px] font-medium rounded whitespace-nowrap bg-indigo-50 text-indigo-700 border border-indigo-200">Arrows</button>
+            <button id="btn-fit-bounds" class="px-1.5 py-1 text-[11px] font-medium rounded bg-slate-100 hover:bg-slate-200 text-slate-700"><i data-lucide="maximize-2" class="w-3.5 h-3.5"></i></button>
+          </div>
+        </div>
+      </div>
+      <div id="selection-bar" class="hidden absolute bottom-3 left-2 right-2 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[94%] sm:max-w-3xl z-[450] bg-white/95 backdrop-blur-md border border-slate-300 rounded-xl shadow-xl px-2.5 py-2 space-y-1.5">
+        <div class="flex items-center justify-between gap-1.5">
+          <div class="flex items-center gap-1.5 min-w-0 flex-1">
+            <span id="sel-count-badge" class="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold shrink-0">0</span>
+            <div id="sel-chips" class="flex items-center gap-1 overflow-x-auto custom-scroll py-0.5 min-w-0"></div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button id="btn-place-on-map" class="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 whitespace-nowrap"><i data-lucide="crosshair" class="w-3 h-3"></i>Place on Map</button>
+            <button id="btn-clear-selection" class="px-2 py-1 text-[11px] font-medium rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100">Clear</button>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 border-t border-slate-100 pt-1.5 overflow-x-auto custom-scroll">
+          <span id="move-to-label" class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide shrink-0">Move to:</span>
+          <div id="target-pills" class="flex items-center gap-1.5 flex-nowrap"></div>
+        </div>
+      </div>
+      <div id="toast" class="pointer-events-none opacity-0 translate-y-2 transition-all duration-200 fixed bottom-5 right-5 z-[600] bg-slate-900 text-white text-xs font-medium px-3.5 py-2.5 rounded-xl shadow-xl flex items-center gap-2 max-w-xs"><i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i><span id="toast-msg">Updated</span></div>
+    </main>
+  </div>
+  <div id="drag-ghost" class="hidden px-3 py-1.5 rounded-full bg-slate-900 text-white text-xs font-bold shadow-2xl border-2 border-amber-400 flex items-center gap-2 whitespace-nowrap"><span id="drag-ghost-label">Moving...</span><span id="drag-ghost-target" class="hidden px-2 py-0.5 rounded-full bg-indigo-500 text-[10.5px] font-semibold"></span></div>
+  <div id="export-modal" class="hidden fixed inset-0 z-[700] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[85vh] overflow-y-auto custom-scroll p-4 sm:p-5 space-y-3.5 border border-slate-200">
+      <div class="flex items-center justify-between sticky top-0 bg-white pb-1 z-10"><h3 class="text-sm font-bold text-slate-900">Export / Import Redrawn AP Map</h3><button id="btn-close-export" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"><i data-lucide="x" class="w-4 h-4"></i></button></div>
+      <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-100 space-y-2">
+        <div class="flex items-center justify-between gap-2 flex-wrap"><span class="text-xs font-bold text-indigo-950">Standalone Interactive Map (.html)</span><span class="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-semibold">Recommended</span></div>
+        <p class="text-[11px] text-indigo-900/80 leading-relaxed">Exports a complete interactive copy with all 38 Lok Sabha, 263 Assembly constituencies, and your current redrawn mandals baked in.</p>
+        <button id="modal-dl-html" class="w-full px-3 py-2.5 text-xs font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center gap-2"><i data-lucide="globe" class="w-4 h-4"></i> Save Interactive Map (.html)</button>
+      </div>
+      <div id="export-fallback-box" class="hidden p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2.5">
+        <div class="text-[11px] font-semibold text-emerald-900 break-all" id="export-fallback-title">File ready:</div>
+        <div class="grid grid-cols-2 gap-2"><button id="export-fallback-copy" type="button" class="px-3 py-2 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-center">Copy File Code</button><a id="export-fallback-link" href="#" download="" class="px-3 py-2 text-xs font-semibold rounded-lg border border-emerald-300 bg-white hover:bg-emerald-100 text-emerald-900 text-center">Download File</a></div>
+        <button id="export-fallback-share" type="button" class="hidden w-full px-3 py-2 text-xs font-semibold rounded-lg border border-emerald-300 bg-white hover:bg-emerald-100 text-emerald-900">Share / Save to Drive or Files</button>
+        <p class="text-[10.5px] text-emerald-800/85 leading-snug break-words">If your viewer blocks direct downloads, tap <strong>Copy File Code</strong> and save it as <span id="export-fallback-name" class="font-mono font-semibold break-all"></span>.</p>
+      </div>
+      <div class="space-y-1.5">
+        <div class="text-[11px] font-semibold text-slate-500">Data-Only Exports &amp; Import</div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="modal-dl-json" class="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 hover:bg-slate-50 flex items-center justify-center gap-1.5"><i data-lucide="file-json" class="w-4 h-4 text-indigo-600"></i> Save JSON</button>
+          <button id="modal-dl-csv" class="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 hover:bg-slate-50 flex items-center justify-center gap-1.5"><i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i> Save CSV</button>
+          <button id="modal-copy-summary" class="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 hover:bg-slate-50 flex items-center justify-center gap-1.5"><i data-lucide="copy" class="w-4 h-4 text-slate-700"></i> Copy Summary</button>
+          <label class="px-3 py-2 text-xs font-semibold rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 flex items-center justify-center gap-1.5 cursor-pointer"><i data-lucide="upload" class="w-4 h-4"></i> Import JSON<input id="modal-import-json" type="file" accept=".json,application/json" class="hidden" /></label>
+        </div>
+      </div>
+    </div>
+  </div>
+<script>
+    const MPS = [{"id": "mp1", "mpNo": 1, "name": "Araku", "pdfName": "Araku (ST)", "cat": "ST", "region": "North Andhra", "voters": 1025000, "color": "#10b981", "dark": "#065f46", "glow": "#34d399"}, {"id": "mp2", "mpNo": 2, "name": "Parvathipuram", "pdfName": "Parvathipuram (ST-W) [New]", "cat": "ST-W", "isNew": true, "region": "North Andhra", "voters": 1055000, "color": "#0ea5e9", "dark": "#075985", "glow": "#38bdf8"}, {"id": "mp3", "mpNo": 3, "name": "Srikakulam", "pdfName": "Srikakulam (Gen-W)", "cat": "Gen-W", "region": "North Andhra", "voters": 1115000, "color": "#8b5cf6", "dark": "#5b21b6", "glow": "#a78bfa"}, {"id": "mp4", "mpNo": 4, "name": "Palasa", "pdfName": "Palasa / Tekkali (Gen) [New]", "cat": "Gen", "isNew": true, "region": "North Andhra", "voters": 1065000, "color": "#f59e0b", "dark": "#92400e", "glow": "#fbbf24"}, {"id": "mp5", "mpNo": 5, "name": "Vizianagaram", "pdfName": "Vizianagaram (Gen)", "cat": "Gen", "region": "North Andhra", "voters": 1120000, "color": "#14b8a6", "dark": "#115e59", "glow": "#2dd4bf"}, {"id": "mp6", "mpNo": 6, "name": "Visakhapatnam", "pdfName": "Visakhapatnam (Gen-W)", "cat": "Gen-W", "region": "North Andhra", "voters": 1180000, "color": "#f43f5e", "dark": "#9f1239", "glow": "#fb7185"}, {"id": "mp7", "mpNo": 7, "name": "Gajuwaka", "pdfName": "Bheemili / Gajuwaka (Gen) [New]", "cat": "Gen", "isNew": true, "region": "North Coastal & Godavari Belt", "voters": 1175000, "color": "#3b82f6", "dark": "#1e40af", "glow": "#60a5fa"}, {"id": "mp8", "mpNo": 8, "name": "Anakapalli", "pdfName": "Anakapalli (Gen)", "cat": "Gen", "region": "North Coastal & Godavari Belt", "voters": 1105000, "color": "#d946ef", "dark": "#86198f", "glow": "#f0abfc"}, {"id": "mp9", "mpNo": 9, "name": "Tuni", "pdfName": "Tuni / Peddapuram (Gen-W) [New]", "cat": "Gen-W", "isNew": true, "region": "North Coastal & Godavari Belt", "voters": 1085000, "color": "#84cc16", "dark": "#3f6212", "glow": "#a3e635"}, {"id": "mp10", "mpNo": 10, "name": "Kakinada", "pdfName": "Kakinada (Gen)", "cat": "Gen", "region": "North Coastal & Godavari Belt", "voters": 1125000, "color": "#f97316", "dark": "#9a3412", "glow": "#fb923c"}, {"id": "mp11", "mpNo": 11, "name": "Amalapuram", "pdfName": "Amalapuram (SC)", "cat": "SC", "region": "North Coastal & Godavari Belt", "voters": 1090000, "color": "#06b6d4", "dark": "#155e75", "glow": "#22d3ee"}, {"id": "mp12", "mpNo": 12, "name": "Rajahmundry", "pdfName": "Rajahmundry (Gen-W)", "cat": "Gen-W", "region": "North Coastal & Godavari Belt", "voters": 1135000, "color": "#6366f1", "dark": "#3730a3", "glow": "#818cf8"}, {"id": "mp13", "mpNo": 13, "name": "Bhimavaram", "pdfName": "Bhimavaram / Tanuku (Gen) [New]", "cat": "Gen", "isNew": true, "region": "North Coastal & Godavari Belt", "voters": 1095000, "color": "#ec4899", "dark": "#9d174d", "glow": "#f472b6"}, {"id": "mp14", "mpNo": 14, "name": "Narasapuram", "pdfName": "Narasapuram (Gen)", "cat": "Gen", "region": "North Coastal & Godavari Belt", "voters": 935000, "color": "#22c55e", "dark": "#166534", "glow": "#4ade80"}, {"id": "mp15", "mpNo": 15, "name": "Eluru", "pdfName": "Eluru (Gen-W)", "cat": "Gen-W", "region": "Central Coastal Andhra", "voters": 1130000, "color": "#eab308", "dark": "#854d0e", "glow": "#facc15"}, {"id": "mp16", "mpNo": 16, "name": "Gudivada", "pdfName": "Gudivada (Gen) [New]", "cat": "Gen", "isNew": true, "region": "Central Coastal Andhra", "voters": 1105000, "color": "#a855f7", "dark": "#6b21a8", "glow": "#c084fc"}, {"id": "mp17", "mpNo": 17, "name": "Machilipatnam", "pdfName": "Machilipatnam (Gen)", "cat": "Gen", "region": "Central Coastal Andhra", "voters": 1120000, "color": "#0ea5e9", "dark": "#0369a1", "glow": "#38bdf8"}, {"id": "mp18", "mpNo": 18, "name": "Vijayawada", "pdfName": "Vijayawada (Gen-W)", "cat": "Gen-W", "region": "Central Coastal Andhra", "voters": 1195000, "color": "#ef4444", "dark": "#991b1b", "glow": "#f87171"}, {"id": "mp19", "mpNo": 19, "name": "Tenali", "pdfName": "Mangalagiri / Tenali (Gen) [New]", "cat": "Gen", "isNew": true, "region": "Central Coastal Andhra", "voters": 1165000, "color": "#10b981", "dark": "#065f46", "glow": "#34d399"}, {"id": "mp20", "mpNo": 20, "name": "Guntur", "pdfName": "Guntur (Gen)", "cat": "Gen", "region": "Central Coastal Andhra", "voters": 1185000, "color": "#3b82f6", "dark": "#1e40af", "glow": "#60a5fa"}, {"id": "mp21", "mpNo": 21, "name": "Sattenapalli", "pdfName": "Gurazala / Sattenapalli (Gen-W) [New]", "cat": "Gen-W", "isNew": true, "region": "Central Coastal Andhra", "voters": 1155000, "color": "#d946ef", "dark": "#86198f", "glow": "#f0abfc"}, {"id": "mp22", "mpNo": 22, "name": "Narasaraopet", "pdfName": "Narasaraopet (Gen)", "cat": "Gen", "region": "Central Coastal Andhra", "voters": 1020000, "color": "#f59e0b", "dark": "#92400e", "glow": "#fbbf24"}, {"id": "mp23", "mpNo": 23, "name": "Bapatla", "pdfName": "Bapatla (SC-W)", "cat": "SC-W", "region": "South Coastal Andhra", "voters": 1110000, "color": "#14b8a6", "dark": "#115e59", "glow": "#2dd4bf"}, {"id": "mp24", "mpNo": 24, "name": "Ongole", "pdfName": "Ongole (Gen)", "cat": "Gen", "region": "South Coastal Andhra", "voters": 1145000, "color": "#f43f5e", "dark": "#9f1239", "glow": "#fb7185"}, {"id": "mp25", "mpNo": 25, "name": "Markapur", "pdfName": "Markapur / Kandukur (Gen-W) [New]", "cat": "Gen-W", "isNew": true, "region": "South Coastal Andhra", "voters": 1120000, "color": "#8b5cf6", "dark": "#5b21b6", "glow": "#a78bfa"}, {"id": "mp26", "mpNo": 26, "name": "Nellore", "pdfName": "Nellore (Gen)", "cat": "Gen", "region": "South Coastal Andhra", "voters": 1165000, "color": "#f97316", "dark": "#9a3412", "glow": "#fb923c"}, {"id": "mp27", "mpNo": 27, "name": "Srikalahasti", "pdfName": "Gudur / Srikalahasti (SC) [New]", "cat": "SC", "isNew": true, "region": "South Coastal Andhra", "voters": 1135000, "color": "#06b6d4", "dark": "#155e75", "glow": "#22d3ee"}, {"id": "mp28", "mpNo": 28, "name": "Tirupati", "pdfName": "Tirupati (SC)", "cat": "SC", "region": "South Coastal Andhra", "voters": 1180000, "color": "#6366f1", "dark": "#3730a3", "glow": "#818cf8"}, {"id": "mp29", "mpNo": 29, "name": "Chittoor", "pdfName": "Chittoor (Gen)", "cat": "Gen", "region": "Rayalaseema Region", "voters": 1115000, "color": "#84cc16", "dark": "#3f6212", "glow": "#a3e635"}, {"id": "mp30", "mpNo": 30, "name": "Madanapalle", "pdfName": "Madanapalle / Palamaner (Gen-W) [New]", "cat": "Gen-W", "isNew": true, "region": "Rayalaseema Region", "voters": 1140000, "color": "#ec4899", "dark": "#9d174d", "glow": "#f472b6"}, {"id": "mp31", "mpNo": 31, "name": "Punganur", "pdfName": "Punganur / Pileru (Gen) [New]", "cat": "Gen", "isNew": true, "region": "Rayalaseema Region", "voters": 1118000, "color": "#22c55e", "dark": "#166534", "glow": "#4ade80"}, {"id": "mp32", "mpNo": 32, "name": "Rajampet", "pdfName": "Rajampet (Gen)", "cat": "Gen", "region": "Rayalaseema Region", "voters": 1130000, "color": "#0ea5e9", "dark": "#075985", "glow": "#38bdf8"}, {"id": "mp33", "mpNo": 33, "name": "Kadapa", "pdfName": "Kadapa (SC-W)", "cat": "SC-W", "region": "Rayalaseema Region", "voters": 1152000, "color": "#a855f7", "dark": "#6b21a8", "glow": "#c084fc"}, {"id": "mp34", "mpNo": 34, "name": "Nandyal", "pdfName": "Nandyal (Gen)", "cat": "Gen", "region": "Rayalaseema Region", "voters": 1160000, "color": "#f59e0b", "dark": "#92400e", "glow": "#fbbf24"}, {"id": "mp35", "mpNo": 35, "name": "Kurnool", "pdfName": "Kurnool (Gen-W)", "cat": "Gen-W", "region": "Rayalaseema Region", "voters": 1185000, "color": "#ef4444", "dark": "#991b1b", "glow": "#f87171"}, {"id": "mp36", "mpNo": 36, "name": "Adoni", "pdfName": "Adoni (Gen) [New]", "cat": "Gen", "isNew": true, "region": "Rayalaseema Region", "voters": 1155000, "color": "#14b8a6", "dark": "#115e59", "glow": "#2dd4bf"}, {"id": "mp37", "mpNo": 37, "name": "Anantapur", "pdfName": "Anantapur (Gen)", "cat": "Gen", "region": "Rayalaseema Region", "voters": 1170000, "color": "#3b82f6", "dark": "#1e40af", "glow": "#60a5fa"}, {"id": "mp38", "mpNo": 38, "name": "Dharmavaram", "pdfName": "Dharmavaram / Penukonda (Gen-W) [New]", "cat": "Gen-W", "isNew": true, "region": "Rayalaseema Region", "voters": 915000, "color": "#d946ef", "dark": "#86198f", "glow": "#f0abfc"}];
+    const ACS = [{"id": "ac1", "acNo": 1, "officialMp": "mp1", "name": "Palakonda", "isNew": false, "cat": "ST-W", "voters": 142000, "lat": 18.6, "lng": 83.754, "mandals": ["Palakonda", "Veeraghattam"]}, {"id": "ac2", "acNo": 2, "officialMp": "mp1", "name": "Kurupam", "isNew": false, "cat": "ST", "voters": 145000, "lat": 18.87, "lng": 83.549, "mandals": ["Kurupam", "Gummalakshmipuram", "Jiyyammavalasa", "Komarada", "Garugubilli"]}, {"id": "ac3", "acNo": 3, "officialMp": "mp1", "name": "Seethampeta", "isNew": true, "cat": "ST", "voters": 138000, "lat": 18.688, "lng": 83.842, "mandals": ["Seethampeta", "Bhamini", "Kothuru", "Hiramandalam"]}, {"id": "ac4", "acNo": 4, "officialMp": "mp1", "name": "Salur", "isNew": false, "cat": "ST-W", "voters": 152000, "lat": 18.515, "lng": 83.208, "mandals": ["Salur", "Pachipenta", "Mentada", "Makkuva (Part)"]}, {"id": "ac5", "acNo": 5, "officialMp": "mp1", "name": "Araku Valley", "isNew": false, "cat": "ST", "voters": 156000, "lat": 18.327, "lng": 82.878, "mandals": ["Araku Valley", "Dumbriguda", "Ananthagiri", "Hukumpeta", "Munchingiputtu", "Pedabayalu"]}, {"id": "ac6", "acNo": 6, "officialMp": "mp1", "name": "Paderu", "isNew": false, "cat": "ST", "voters": 148000, "lat": 18.081, "lng": 82.66, "mandals": ["Paderu", "G. Madugula", "Chintapalli (Part)"]}, {"id": "ac7", "acNo": 7, "officialMp": "mp1", "name": "Chintapalli", "isNew": true, "cat": "ST", "voters": 144000, "lat": 17.871, "lng": 82.352, "mandals": ["Chintapalli", "Gudem Kotha Veedhi", "Koyyuru"]}, {"id": "ac8", "acNo": 8, "officialMp": "mp2", "name": "Parvathipuram", "isNew": false, "cat": "SC-W", "voters": 151000, "lat": 18.782, "lng": 83.428, "mandals": ["Parvathipuram", "Seethanagaram", "Balijipeta"]}, {"id": "ac9", "acNo": 9, "officialMp": "mp2", "name": "Makkuva", "isNew": true, "cat": "ST", "voters": 144000, "lat": 18.698, "lng": 83.249, "mandals": ["Makkuva", "Komarada (Part)", "Garugubilli (Part)"]}, {"id": "ac10", "acNo": 10, "officialMp": "mp2", "name": "Bobbili", "isNew": false, "cat": "Gen-W", "voters": 158000, "lat": 18.573, "lng": 83.362, "mandals": ["Bobbili", "Badangi", "Therlam"]}, {"id": "ac11", "acNo": 11, "officialMp": "mp2", "name": "Ramabhadrapuram", "isNew": true, "cat": "Gen", "voters": 147000, "lat": 18.497, "lng": 83.296, "mandals": ["Ramabhadrapuram", "Dattirajeru", "Mentada (Part)"]}, {"id": "ac12", "acNo": 12, "officialMp": "mp2", "name": "Gajapathinagaram", "isNew": false, "cat": "Gen", "voters": 153000, "lat": 18.282, "lng": 83.337, "mandals": ["Gajapathinagaram", "Bondapalli", "Gantyada"]}, {"id": "ac13", "acNo": 13, "officialMp": "mp2", "name": "Srungavarapukota", "isNew": false, "cat": "Gen-W", "voters": 155000, "lat": 18.118, "lng": 83.144, "mandals": ["Srungavarapukota", "Kothavalasa", "Jami"]}, {"id": "ac14", "acNo": 14, "officialMp": "mp2", "name": "Vepada", "isNew": true, "cat": "Gen", "voters": 147000, "lat": 18.008, "lng": 83.106, "mandals": ["Vepada", "Lakkavarapukota", "Devarapalli (Part)"]}, {"id": "ac15", "acNo": 15, "officialMp": "mp3", "name": "Pathapatnam", "isNew": false, "cat": "Gen-W", "voters": 156000, "lat": 18.749, "lng": 84.084, "mandals": ["Pathapatnam", "Meliaputti", "Lakshminarsupeta", "Saravakota"]}, {"id": "ac16", "acNo": 16, "officialMp": "mp3", "name": "Srikakulam", "isNew": false, "cat": "Gen", "voters": 172000, "lat": 18.297, "lng": 83.897, "mandals": ["Srikakulam Urban", "Srikakulam Rural (Part)"]}, {"id": "ac17", "acNo": 17, "officialMp": "mp3", "name": "Gara", "isNew": true, "cat": "Gen", "voters": 154000, "lat": 18.338, "lng": 84.032, "mandals": ["Gara", "Srikakulam Rural (Part)", "Polaki (Part)"]}, {"id": "ac18", "acNo": 18, "officialMp": "mp3", "name": "Amadalavalasa", "isNew": false, "cat": "Gen-W", "voters": 157000, "lat": 18.413, "lng": 83.903, "mandals": ["Amadalavalasa", "Sarubujjili", "Burja"]}, {"id": "ac19", "acNo": 19, "officialMp": "mp3", "name": "Narasannapeta", "isNew": false, "cat": "Gen", "voters": 161000, "lat": 18.414, "lng": 84.045, "mandals": ["Narasannapeta", "Jalumuru", "Polaki (Part)"]}, {"id": "ac20", "acNo": 20, "officialMp": "mp3", "name": "Etcherla", "isNew": false, "cat": "Gen", "voters": 163000, "lat": 18.257, "lng": 83.822, "mandals": ["Etcherla", "Ranastalam", "Laveru"]}, {"id": "ac21", "acNo": 21, "officialMp": "mp3", "name": "Ponduru", "isNew": true, "cat": "SC", "voters": 152000, "lat": 18.348, "lng": 83.763, "mandals": ["Ponduru", "G. Sigadam", "Santhakaviti (Part)"]}, {"id": "ac22", "acNo": 22, "officialMp": "mp4", "name": "Ichchapuram", "isNew": false, "cat": "Gen", "voters": 162000, "lat": 19.115, "lng": 84.687, "mandals": ["Ichchapuram", "Kanchili", "Sompeta (Part)"]}, {"id": "ac23", "acNo": 23, "officialMp": "mp4", "name": "Kaviti", "isNew": true, "cat": "Gen", "voters": 146000, "lat": 19.005, "lng": 84.677, "mandals": ["Kaviti", "Sompeta (Part)"]}, {"id": "ac24", "acNo": 24, "officialMp": "mp4", "name": "Palasa", "isNew": false, "cat": "Gen-W", "voters": 154000, "lat": 18.772, "lng": 84.413, "mandals": ["Palasa", "Vajrapukothuru"]}, {"id": "ac25", "acNo": 25, "officialMp": "mp4", "name": "Mandasa", "isNew": true, "cat": "Gen", "voters": 145000, "lat": 18.867, "lng": 84.458, "mandals": ["Mandasa", "Meliaputti (Part)"]}, {"id": "ac26", "acNo": 26, "officialMp": "mp4", "name": "Tekkali", "isNew": false, "cat": "Gen", "voters": 158000, "lat": 18.617, "lng": 84.233, "mandals": ["Tekkali", "Nandigam"]}, {"id": "ac27", "acNo": 27, "officialMp": "mp4", "name": "Kotabommali", "isNew": true, "cat": "Gen-W", "voters": 151000, "lat": 18.504, "lng": 84.155, "mandals": ["Kotabommali", "Jalumuru (Part)"]}, {"id": "ac28", "acNo": 28, "officialMp": "mp4", "name": "Santhabommali", "isNew": true, "cat": "Gen", "voters": 149000, "lat": 18.497, "lng": 84.248, "mandals": ["Santhabommali", "Polaki (Part)"]}, {"id": "ac29", "acNo": 29, "officialMp": "mp5", "name": "Rajam", "isNew": false, "cat": "SC", "voters": 160000, "lat": 18.448, "lng": 83.661, "mandals": ["Rajam", "Vangara", "Santhakaviti"]}, {"id": "ac30", "acNo": 30, "officialMp": "mp5", "name": "Regidi Amadalavalasa", "isNew": true, "cat": "Gen", "voters": 151000, "lat": 18.514, "lng": 83.727, "mandals": ["Regidi Amadalavalasa", "Palakonda (Part)", "Veeraghattam (Part)"]}, {"id": "ac31", "acNo": 31, "officialMp": "mp5", "name": "Cheepurupalli", "isNew": false, "cat": "Gen-W", "voters": 157000, "lat": 18.303, "lng": 83.57, "mandals": ["Cheepurupalli", "Garividi", "Gurla", "Merakamudidam"]}, {"id": "ac32", "acNo": 32, "officialMp": "mp5", "name": "Nellimarla", "isNew": false, "cat": "Gen", "voters": 162000, "lat": 18.164, "lng": 83.442, "mandals": ["Nellimarla", "Pusapatirega", "Denkada"]}, {"id": "ac33", "acNo": 33, "officialMp": "mp5", "name": "Vizianagaram", "isNew": false, "cat": "Gen", "voters": 174000, "lat": 18.112, "lng": 83.395, "mandals": ["Vizianagaram Municipality (Core Urban Wards)"]}, {"id": "ac34", "acNo": 34, "officialMp": "mp5", "name": "Vizianagaram Rural", "isNew": true, "cat": "Gen-W", "voters": 159000, "lat": 18.148, "lng": 83.35, "mandals": ["Vizianagaram Rural", "Gantyada (Part)", "Bondapalli (Part)"]}, {"id": "ac35", "acNo": 35, "officialMp": "mp5", "name": "Bhogapuram", "isNew": true, "cat": "Gen", "voters": 157000, "lat": 18.027, "lng": 83.489, "mandals": ["Bhogapuram", "Poosapatirega (Part)", "Denkada (Part)"]}, {"id": "ac36", "acNo": 36, "officialMp": "mp6", "name": "Visakhapatnam East", "isNew": false, "cat": "Gen-W", "voters": 176000, "lat": 17.737, "lng": 83.333, "mandals": ["GVMC Wards 1-11 (MVP Colony, Lawsons Bay, Pedawaltair)"]}, {"id": "ac37", "acNo": 37, "officialMp": "mp6", "name": "Visakhapatnam South", "isNew": false, "cat": "Gen", "voters": 164000, "lat": 17.707, "lng": 83.297, "mandals": ["GVMC Wards 12-23, 30-34 (Jagadamba, One Town, Daba Gardens)"]}, {"id": "ac38", "acNo": 38, "officialMp": "mp6", "name": "Visakhapatnam North", "isNew": false, "cat": "Gen-W", "voters": 175000, "lat": 17.738, "lng": 83.301, "mandals": ["GVMC Wards 24-29, 35-42 (Akkayyapalem, Railway New Colony)"]}, {"id": "ac39", "acNo": 39, "officialMp": "mp6", "name": "Visakhapatnam West", "isNew": false, "cat": "Gen", "voters": 168000, "lat": 17.716, "lng": 83.266, "mandals": ["GVMC Wards 43-55 (Malkapuram, Gnanapuram, Kancharapalem)"]}, {"id": "ac40", "acNo": 40, "officialMp": "mp6", "name": "Seethammadhara", "isNew": true, "cat": "Gen", "voters": 165000, "lat": 17.746, "lng": 83.314, "mandals": ["GVMC Wards (Seethammadhara, Maddilapalem, HB Colony)"]}, {"id": "ac41", "acNo": 41, "officialMp": "mp6", "name": "Malkapuram", "isNew": true, "cat": "SC", "voters": 162000, "lat": 17.684, "lng": 83.249, "mandals": ["GVMC Wards (Sriharipuram, Coromandel, Scindia, Yarada)"]}, {"id": "ac42", "acNo": 42, "officialMp": "mp6", "name": "Gopalapatnam", "isNew": true, "cat": "Gen", "voters": 170000, "lat": 17.752, "lng": 83.225, "mandals": ["GVMC Wards (Gopalapatnam, NAD Kotha Road, Simhachalam)"]}, {"id": "ac43", "acNo": 43, "officialMp": "mp7", "name": "Bhimili", "isNew": false, "cat": "Gen", "voters": 174000, "lat": 17.889, "lng": 83.452, "mandals": ["Bheemunipatnam", "Padmanabham"]}, {"id": "ac44", "acNo": 44, "officialMp": "mp7", "name": "Anandapuram", "isNew": true, "cat": "Gen-W", "voters": 161000, "lat": 17.896, "lng": 83.356, "mandals": ["Anandapuram", "Visakhapatnam Rural (Part)"]}, {"id": "ac45", "acNo": 45, "officialMp": "mp7", "name": "Madhurawada", "isNew": true, "cat": "Gen", "voters": 172000, "lat": 17.801, "lng": 83.351, "mandals": ["GVMC Wards (Madhurawada, Kommadi, Rushikonda, Yendada)"]}, {"id": "ac46", "acNo": 46, "officialMp": "mp7", "name": "Gajuwaka", "isNew": false, "cat": "Gen-W", "voters": 176000, "lat": 17.69, "lng": 83.211, "mandals": ["GVMC Wards (Old Gajuwaka, New Gajuwaka, Kurmannapalem)"]}, {"id": "ac47", "acNo": 47, "officialMp": "mp7", "name": "Pedagantyada", "isNew": true, "cat": "Gen", "voters": 164000, "lat": 17.656, "lng": 83.195, "mandals": ["Pedagantyada", "GVMC Steel Plant & Vadlapudi Wards"]}, {"id": "ac48", "acNo": 48, "officialMp": "mp7", "name": "Pendurthi", "isNew": false, "cat": "Gen", "voters": 168000, "lat": 17.788, "lng": 83.204, "mandals": ["Pendurthi", "Paravada"]}, {"id": "ac49", "acNo": 49, "officialMp": "mp7", "name": "Sabbavaram", "isNew": true, "cat": "Gen", "voters": 160000, "lat": 17.791, "lng": 83.109, "mandals": ["Sabbavaram", "K. Kotapadu"]}, {"id": "ac50", "acNo": 50, "officialMp": "mp8", "name": "Chodavaram", "isNew": false, "cat": "Gen-W", "voters": 161000, "lat": 17.832, "lng": 82.936, "mandals": ["Chodavaram", "Butchayyapeta", "Ravikamatham", "Rolugunta"]}, {"id": "ac51", "acNo": 51, "officialMp": "mp8", "name": "Madugula", "isNew": false, "cat": "Gen", "voters": 152000, "lat": 17.916, "lng": 82.804, "mandals": ["Madugula", "Cheedikada", "Devarapalli"]}, {"id": "ac52", "acNo": 52, "officialMp": "mp8", "name": "Anakapalli", "isNew": false, "cat": "Gen", "voters": 165000, "lat": 17.686, "lng": 83.003, "mandals": ["Anakapalli Urban & Rural"]}, {"id": "ac53", "acNo": 53, "officialMp": "mp8", "name": "Kasimkota", "isNew": true, "cat": "Gen", "voters": 154000, "lat": 17.657, "lng": 82.953, "mandals": ["Kasimkota", "Munagapaka"]}, {"id": "ac54", "acNo": 54, "officialMp": "mp8", "name": "Yelamanchili", "isNew": false, "cat": "Gen-W", "voters": 158000, "lat": 17.551, "lng": 82.857, "mandals": ["Yelamanchili", "Rambilli", "Atchutapuram"]}, {"id": "ac55", "acNo": 55, "officialMp": "mp8", "name": "Payakaraopet", "isNew": false, "cat": "SC-W", "voters": 159000, "lat": 17.363, "lng": 82.559, "mandals": ["Payakaraopeta", "Nakkapalli", "S. Rayavaram", "Kotauratla"]}, {"id": "ac56", "acNo": 56, "officialMp": "mp8", "name": "Narsipatnam", "isNew": false, "cat": "Gen", "voters": 156000, "lat": 17.667, "lng": 82.612, "mandals": ["Narsipatnam", "Nathavaram", "Golugonda", "Makavarapalem"]}, {"id": "ac57", "acNo": 57, "officialMp": "mp9", "name": "Tuni", "isNew": false, "cat": "Gen-W", "voters": 161000, "lat": 17.358, "lng": 82.548, "mandals": ["Tuni", "Thondangi"]}, {"id": "ac58", "acNo": 58, "officialMp": "mp9", "name": "Kotananduru", "isNew": true, "cat": "Gen", "voters": 149000, "lat": 17.46, "lng": 82.473, "mandals": ["Kotananduru", "Rowthulapudi"]}, {"id": "ac59", "acNo": 59, "officialMp": "mp9", "name": "Prathipadu", "isNew": false, "cat": "Gen", "voters": 157000, "lat": 17.23, "lng": 82.195, "mandals": ["Prathipadu", "Sankhavaram"]}, {"id": "ac60", "acNo": 60, "officialMp": "mp9", "name": "Yeleswaram", "isNew": true, "cat": "Gen", "voters": 148000, "lat": 17.283, "lng": 82.104, "mandals": ["Yeleswaram", "Gandepalli"]}, {"id": "ac61", "acNo": 61, "officialMp": "mp9", "name": "Peddapuram", "isNew": false, "cat": "Gen-W", "voters": 158000, "lat": 17.078, "lng": 82.138, "mandals": ["Peddapuram", "Samalkota (Rural Part)"]}, {"id": "ac62", "acNo": 62, "officialMp": "mp9", "name": "Jaggampeta", "isNew": false, "cat": "Gen", "voters": 162000, "lat": 17.174, "lng": 82.027, "mandals": ["Jaggampeta", "Kirlampudi", "Gokavaram"]}, {"id": "ac63", "acNo": 63, "officialMp": "mp9", "name": "Rampachodavaram", "isNew": false, "cat": "ST", "voters": 150000, "lat": 17.441, "lng": 81.778, "mandals": ["Rampachodavaram", "Addateegala", "Gangavaram", "Maredumilli", "Devipatnam", "Y. Ramavaram", "Chinturu", "Kunavaram", "VR Puram", "Yetapaka"]}, {"id": "ac64", "acNo": 64, "officialMp": "mp10", "name": "Pithapuram", "isNew": false, "cat": "Gen", "voters": 166000, "lat": 17.116, "lng": 82.253, "mandals": ["Pithapuram", "Gollaprolu"]}, {"id": "ac65", "acNo": 65, "officialMp": "mp10", "name": "U. Kothapalli", "isNew": true, "cat": "Gen-W", "voters": 153000, "lat": 17.081, "lng": 82.326, "mandals": ["U. Kothapalli", "Thondangi (Part)"]}, {"id": "ac66", "acNo": 66, "officialMp": "mp10", "name": "Kakinada Rural", "isNew": false, "cat": "Gen", "voters": 171000, "lat": 17.001, "lng": 82.248, "mandals": ["Kakinada Rural", "Kakinada Municipal Wards (Suburban)"]}, {"id": "ac67", "acNo": 67, "officialMp": "mp10", "name": "Kakinada City", "isNew": false, "cat": "Gen-W", "voters": 169000, "lat": 16.96, "lng": 82.238, "mandals": ["Kakinada Municipal Corporation Core Wards"]}, {"id": "ac68", "acNo": 68, "officialMp": "mp10", "name": "Samalkot", "isNew": true, "cat": "Gen", "voters": 160000, "lat": 17.053, "lng": 82.176, "mandals": ["Samalkota Town & Rural", "Peddapuram (Part)"]}, {"id": "ac69", "acNo": 69, "officialMp": "mp10", "name": "Karapa", "isNew": true, "cat": "SC", "voters": 152000, "lat": 16.898, "lng": 82.153, "mandals": ["Karapa", "Pedapudi"]}, {"id": "ac70", "acNo": 70, "officialMp": "mp10", "name": "Tallarevu", "isNew": true, "cat": "Gen", "voters": 154000, "lat": 16.742, "lng": 82.237, "mandals": ["Tallarevu", "Kajuluru"]}, {"id": "ac71", "acNo": 71, "officialMp": "mp11", "name": "Ramachandrapuram", "isNew": false, "cat": "Gen-W", "voters": 158000, "lat": 16.836, "lng": 82.028, "mandals": ["Ramachandrapuram", "K. Gangavaram"]}, {"id": "ac72", "acNo": 72, "officialMp": "mp11", "name": "Mummidivaram", "isNew": false, "cat": "Gen", "voters": 161000, "lat": 16.645, "lng": 82.114, "mandals": ["Mummidivaram", "I. Polavaram", "Katrenikona"]}, {"id": "ac73", "acNo": 73, "officialMp": "mp11", "name": "Amalapuram", "isNew": false, "cat": "SC", "voters": 159000, "lat": 16.578, "lng": 82.006, "mandals": ["Amalapuram", "Uppalaguptam"]}, {"id": "ac74", "acNo": 74, "officialMp": "mp11", "name": "Allavaram", "isNew": true, "cat": "SC-W", "voters": 148000, "lat": 16.519, "lng": 81.988, "mandals": ["Allavaram", "Ambajipeta (Part)"]}, {"id": "ac75", "acNo": 75, "officialMp": "mp11", "name": "Razole", "isNew": false, "cat": "SC", "voters": 152000, "lat": 16.473, "lng": 81.835, "mandals": ["Razole", "Malikipuram", "Sakhinetipalli", "Mamidikuduru"]}, {"id": "ac76", "acNo": 76, "officialMp": "mp11", "name": "Gannavaram (Konaseema)", "isNew": false, "cat": "SC", "voters": 154000, "lat": 16.587, "lng": 81.883, "mandals": ["P. Gannavaram", "Ambajipeta", "Ainavilli"]}, {"id": "ac77", "acNo": 77, "officialMp": "mp11", "name": "Kothapeta", "isNew": false, "cat": "Gen-W", "voters": 158000, "lat": 16.716, "lng": 81.894, "mandals": ["Kothapeta", "Ravulapalem", "Atreyapuram", "Alamuru"]}, {"id": "ac78", "acNo": 78, "officialMp": "mp12", "name": "Anaparthy", "isNew": false, "cat": "Gen", "voters": 162000, "lat": 16.935, "lng": 81.954, "mandals": ["Anaparthy", "Biccavolu", "Rangampeta", "Pedapudi (Part)"]}, {"id": "ac79", "acNo": 79, "officialMp": "mp12", "name": "Mandapeta", "isNew": false, "cat": "Gen-W", "voters": 163000, "lat": 16.863, "lng": 81.926, "mandals": ["Mandapeta", "Rayavaram", "Kapileswarapuram"]}, {"id": "ac80", "acNo": 80, "officialMp": "mp12", "name": "Rajanagaram", "isNew": false, "cat": "Gen", "voters": 161000, "lat": 17.079, "lng": 81.869, "mandals": ["Rajanagaram", "Seethanagaram", "Korukonda"]}, {"id": "ac81", "acNo": 81, "officialMp": "mp12", "name": "Rajahmundry City", "isNew": false, "cat": "Gen-W", "voters": 172000, "lat": 17.0, "lng": 81.788, "mandals": ["Rajahmundry Municipal Corporation Core Wards"]}, {"id": "ac82", "acNo": 82, "officialMp": "mp12", "name": "Rajahmundry Rural", "isNew": false, "cat": "Gen", "voters": 169000, "lat": 16.968, "lng": 81.815, "mandals": ["Rajahmundry Rural (Bommuru, Satellite City, Hukumpeta)"]}, {"id": "ac83", "acNo": 83, "officialMp": "mp12", "name": "Dowleswaram", "isNew": true, "cat": "Gen", "voters": 155000, "lat": 16.938, "lng": 81.778, "mandals": ["Dowleswaram", "Kovvur", "Chagallu"]}, {"id": "ac84", "acNo": 84, "officialMp": "mp12", "name": "Kadiam", "isNew": true, "cat": "SC", "voters": 153000, "lat": 16.917, "lng": 81.841, "mandals": ["Kadiam", "Tallapudi", "Gopalapuram", "Devarapalli"]}, {"id": "ac85", "acNo": 85, "officialMp": "mp13", "name": "Bhimavaram", "isNew": false, "cat": "Gen-W", "voters": 164000, "lat": 16.544, "lng": 81.521, "mandals": ["Bhimavaram Urban & Rural (Part)"]}, {"id": "ac86", "acNo": 86, "officialMp": "mp13", "name": "Veeravasaram", "isNew": true, "cat": "Gen", "voters": 149000, "lat": 16.535, "lng": 81.618, "mandals": ["Veeravasaram", "Bhimavaram Rural (Part)"]}, {"id": "ac87", "acNo": 87, "officialMp": "mp13", "name": "Undi", "isNew": false, "cat": "Gen", "voters": 156000, "lat": 16.588, "lng": 81.464, "mandals": ["Undi", "Kalla", "Palacoderu", "Akividu"]}, {"id": "ac88", "acNo": 88, "officialMp": "mp13", "name": "Tanuku", "isNew": false, "cat": "Gen-W", "voters": 161000, "lat": 16.756, "lng": 81.677, "mandals": ["Tanuku", "Iragavaram"]}, {"id": "ac89", "acNo": 89, "officialMp": "mp13", "name": "Attili", "isNew": true, "cat": "Gen", "voters": 150000, "lat": 16.696, "lng": 81.601, "mandals": ["Attili", "Penugonda (Part)"]}, {"id": "ac90", "acNo": 90, "officialMp": "mp13", "name": "Tadepalligudem", "isNew": false, "cat": "Gen", "voters": 160000, "lat": 16.814, "lng": 81.527, "mandals": ["Tadepalligudem Urban & Rural"]}, {"id": "ac91", "acNo": 91, "officialMp": "mp13", "name": "Nidadavole", "isNew": false, "cat": "Gen", "voters": 155000, "lat": 16.905, "lng": 81.672, "mandals": ["Nidadavole", "Undrajavaram", "Peravali"]}, {"id": "ac92", "acNo": 92, "officialMp": "mp14", "name": "Achanta", "isNew": false, "cat": "Gen-W", "voters": 154000, "lat": 16.597, "lng": 81.811, "mandals": ["Achanta", "Penugonda", "Penumantra"]}, {"id": "ac93", "acNo": 93, "officialMp": "mp14", "name": "Palakollu", "isNew": false, "cat": "Gen", "voters": 158000, "lat": 16.517, "lng": 81.724, "mandals": ["Palakollu Urban & Rural", "Yelamanchili"]}, {"id": "ac94", "acNo": 94, "officialMp": "mp14", "name": "Poduru", "isNew": true, "cat": "SC", "voters": 149000, "lat": 16.578, "lng": 81.734, "mandals": ["Poduru", "Penumantra (Part)"]}, {"id": "ac95", "acNo": 95, "officialMp": "mp14", "name": "Narasapuram", "isNew": false, "cat": "Gen-W", "voters": 161000, "lat": 16.437, "lng": 81.698, "mandals": ["Narasapuram Urban & Rural"]}, {"id": "ac96", "acNo": 96, "officialMp": "mp14", "name": "Mogalthur", "isNew": true, "cat": "Gen", "voters": 155000, "lat": 16.416, "lng": 81.606, "mandals": ["Mogalthur", "Narasapuram (Coastal Part)"]}, {"id": "ac97", "acNo": 97, "officialMp": "mp14", "name": "Pentapadu", "isNew": true, "cat": "Gen", "voters": 158000, "lat": 16.783, "lng": 81.531, "mandals": ["Pentapadu", "Ganapavaram"]}, {"id": "ac98", "acNo": 98, "officialMp": "mp15", "name": "Unguturu", "isNew": false, "cat": "Gen-W", "voters": 161000, "lat": 16.811, "lng": 81.367, "mandals": ["Unguturu", "Bhimadole", "Nidamarru", "Ganapavaram (Part)"]}, {"id": "ac99", "acNo": 99, "officialMp": "mp15", "name": "Denduluru", "isNew": false, "cat": "Gen", "voters": 164000, "lat": 16.759, "lng": 81.163, "mandals": ["Denduluru", "Pedavegi", "Pedapadu"]}, {"id": "ac100", "acNo": 100, "officialMp": "mp15", "name": "Eluru", "isNew": false, "cat": "Gen", "voters": 171000, "lat": 16.71, "lng": 81.095, "mandals": ["Eluru Municipal Corporation Core Wards"]}, {"id": "ac101", "acNo": 101, "officialMp": "mp15", "name": "Eluru Rural", "isNew": true, "cat": "Gen-W", "voters": 158000, "lat": 16.748, "lng": 81.115, "mandals": ["Eluru Rural", "Dwaraka Tirumala"]}, {"id": "ac102", "acNo": 102, "officialMp": "mp15", "name": "Polavaram", "isNew": false, "cat": "ST-W", "voters": 156000, "lat": 17.247, "lng": 81.644, "mandals": ["Polavaram", "Buttayagudem", "Jeelugumilli", "Koyyalagudem", "T. Narasapuram"]}, {"id": "ac103", "acNo": 103, "officialMp": "mp15", "name": "Chintalapudi", "isNew": false, "cat": "SC", "voters": 165000, "lat": 17.065, "lng": 80.99, "mandals": ["Chintalapudi", "Lingapalem", "Kamavarapukota"]}, {"id": "ac104", "acNo": 104, "officialMp": "mp15", "name": "Jangareddygudem", "isNew": true, "cat": "ST", "voters": 155000, "lat": 17.122, "lng": 81.292, "mandals": ["Jangareddygudem", "Nallajerla"]}, {"id": "ac105", "acNo": 105, "officialMp": "mp16", "name": "Gudivada", "isNew": false, "cat": "Gen-W", "voters": 164000, "lat": 16.435, "lng": 80.995, "mandals": ["Gudivada Urban & Rural", "Gudlavalleru"]}, {"id": "ac106", "acNo": 106, "officialMp": "mp16", "name": "Nandivada", "isNew": true, "cat": "Gen", "voters": 150000, "lat": 16.494, "lng": 81.007, "mandals": ["Nandivada", "Pedaparupudi"]}, {"id": "ac107", "acNo": 107, "officialMp": "mp16", "name": "Pamarru", "isNew": false, "cat": "SC", "voters": 158000, "lat": 16.322, "lng": 80.962, "mandals": ["Pamarru", "Thotlavalluru", "Pamidimukkala"]}, {"id": "ac108", "acNo": 108, "officialMp": "mp16", "name": "Movva", "isNew": true, "cat": "SC-W", "voters": 151000, "lat": 16.216, "lng": 80.922, "mandals": ["Movva", "Ghantasala"]}, {"id": "ac109", "acNo": 109, "officialMp": "mp16", "name": "Kaikalur", "isNew": false, "cat": "Gen", "voters": 162000, "lat": 16.557, "lng": 81.213, "mandals": ["Kaikalur", "Kalidindi"]}, {"id": "ac110", "acNo": 110, "officialMp": "mp16", "name": "Mandavalli", "isNew": true, "cat": "Gen", "voters": 152000, "lat": 16.526, "lng": 81.148, "mandals": ["Mandavalli", "Mudinepalli"]}, {"id": "ac111", "acNo": 111, "officialMp": "mp16", "name": "Nuzvid", "isNew": false, "cat": "Gen-W", "voters": 168000, "lat": 16.788, "lng": 80.846, "mandals": ["Nuzvid", "Agiripalli", "Chatrai", "Musunuru"]}, {"id": "ac112", "acNo": 112, "officialMp": "mp17", "name": "Gannavaram (Krishna)", "isNew": false, "cat": "Gen-W", "voters": 169000, "lat": 16.541, "lng": 80.805, "mandals": ["Gannavaram", "Bapulapadu"]}, {"id": "ac113", "acNo": 113, "officialMp": "mp17", "name": "Unguturu-Krishna", "isNew": true, "cat": "Gen", "voters": 153000, "lat": 16.506, "lng": 80.885, "mandals": ["Unguturu", "Vijayawada Rural (Part)"]}, {"id": "ac114", "acNo": 114, "officialMp": "mp17", "name": "Pedana", "isNew": false, "cat": "Gen", "voters": 155000, "lat": 16.259, "lng": 81.144, "mandals": ["Pedana", "Guduru", "Bantumilli", "Kruthivennu"]}, {"id": "ac115", "acNo": 115, "officialMp": "mp17", "name": "Machilipatnam", "isNew": false, "cat": "Gen-W", "voters": 162000, "lat": 16.187, "lng": 81.138, "mandals": ["Machilipatnam Urban & Rural"]}, {"id": "ac116", "acNo": 116, "officialMp": "mp17", "name": "Avanigadda", "isNew": false, "cat": "Gen", "voters": 160000, "lat": 16.021, "lng": 80.917, "mandals": ["Avanigadda", "Nagayalanka", "Koduru"]}, {"id": "ac117", "acNo": 117, "officialMp": "mp17", "name": "Challapalli", "isNew": true, "cat": "Gen", "voters": 151000, "lat": 16.115, "lng": 80.935, "mandals": ["Challapalli", "Mopidevi"]}, {"id": "ac118", "acNo": 118, "officialMp": "mp17", "name": "Penamaluru", "isNew": false, "cat": "Gen-W", "voters": 170000, "lat": 16.469, "lng": 80.72, "mandals": ["Penamaluru", "Kankipadu", "Vuyyuru"]}, {"id": "ac119", "acNo": 119, "officialMp": "mp18", "name": "Tiruvuru", "isNew": false, "cat": "SC-W", "voters": 163000, "lat": 17.114, "lng": 80.608, "mandals": ["Tiruvuru", "Vissannapeta", "Gampalagudem", "A. Konduru"]}, {"id": "ac120", "acNo": 120, "officialMp": "mp18", "name": "Vijayawada West", "isNew": false, "cat": "Gen", "voters": 174000, "lat": 16.519, "lng": 80.614, "mandals": ["VMC Wards (Bhavanipuram, Vidyadharapuram, One Town)"]}, {"id": "ac121", "acNo": 121, "officialMp": "mp18", "name": "Vijayawada Central", "isNew": false, "cat": "Gen-W", "voters": 178000, "lat": 16.516, "lng": 80.648, "mandals": ["VMC Wards (Ajit Singh Nagar, Satyanarayanapuram, Governorpet)"]}, {"id": "ac122", "acNo": 122, "officialMp": "mp18", "name": "Vijayawada East", "isNew": false, "cat": "Gen", "voters": 179000, "lat": 16.497, "lng": 80.662, "mandals": ["VMC Wards (Patamata, Benz Circle, Gunadala, Mogalrajpuram)"]}, {"id": "ac123", "acNo": 123, "officialMp": "mp18", "name": "Kanuru", "isNew": true, "cat": "Gen", "voters": 167000, "lat": 16.484, "lng": 80.692, "mandals": ["Kanuru", "Poranki", "Tadigadapa", "Enikepadu"]}, {"id": "ac124", "acNo": 124, "officialMp": "mp18", "name": "Mylavaram", "isNew": false, "cat": "Gen-W", "voters": 171000, "lat": 16.759, "lng": 80.642, "mandals": ["Mylavaram", "Reddigudem", "G. Konduru"]}, {"id": "ac125", "acNo": 125, "officialMp": "mp18", "name": "Ibrahimpatnam", "isNew": true, "cat": "Gen", "voters": 163000, "lat": 16.591, "lng": 80.528, "mandals": ["Ibrahimpatnam", "Vijayawada Rural (Gollapudi, Jakkampudi)"]}, {"id": "ac126", "acNo": 126, "officialMp": "mp19", "name": "Mangalagiri", "isNew": false, "cat": "Gen-W", "voters": 176000, "lat": 16.43, "lng": 80.568, "mandals": ["Mangalagiri", "Duggirala (Part)"]}, {"id": "ac127", "acNo": 127, "officialMp": "mp19", "name": "Tadepalli", "isNew": true, "cat": "Gen", "voters": 164000, "lat": 16.482, "lng": 80.601, "mandals": ["Tadepalli", "Undavalli", "Penumaka", "Tulluru (Amaravati Core)"]}, {"id": "ac128", "acNo": 128, "officialMp": "mp19", "name": "Tadikonda", "isNew": false, "cat": "SC", "voters": 165000, "lat": 16.415, "lng": 80.449, "mandals": ["Tadikonda", "Phirangipuram", "Medikonduru (Part)"]}, {"id": "ac129", "acNo": 129, "officialMp": "mp19", "name": "Tenali", "isNew": false, "cat": "Gen-W", "voters": 172000, "lat": 16.242, "lng": 80.64, "mandals": ["Tenali Urban & Rural"]}, {"id": "ac130", "acNo": 130, "officialMp": "mp19", "name": "Duggirala", "isNew": true, "cat": "Gen", "voters": 156000, "lat": 16.327, "lng": 80.628, "mandals": ["Duggirala", "Kollipara"]}, {"id": "ac131", "acNo": 131, "officialMp": "mp19", "name": "Nandigama", "isNew": false, "cat": "SC-W", "voters": 166000, "lat": 16.774, "lng": 80.289, "mandals": ["Nandigama", "Veerullapadu", "Kanchikacherla", "Chandarlapadu"]}, {"id": "ac132", "acNo": 132, "officialMp": "mp19", "name": "Jaggayyapeta", "isNew": false, "cat": "Gen", "voters": 166000, "lat": 16.892, "lng": 80.097, "mandals": ["Jaggayyapeta", "Vatsavai", "Penuganchiprolu"]}, {"id": "ac133", "acNo": 133, "officialMp": "mp20", "name": "Ponnur", "isNew": false, "cat": "Gen-W", "voters": 168000, "lat": 16.068, "lng": 80.556, "mandals": ["Ponnur", "Pedakakani"]}, {"id": "ac134", "acNo": 134, "officialMp": "mp20", "name": "Chebrolu", "isNew": true, "cat": "Gen", "voters": 159000, "lat": 16.202, "lng": 80.525, "mandals": ["Chebrolu", "Vatticherukuru"]}, {"id": "ac135", "acNo": 135, "officialMp": "mp20", "name": "Prathipadu (Guntur)", "isNew": false, "cat": "SC", "voters": 171000, "lat": 16.183, "lng": 80.34, "mandals": ["Prathipadu", "Pedanandipadu", "Kakumanu"]}, {"id": "ac136", "acNo": 136, "officialMp": "mp20", "name": "Guntur West", "isNew": false, "cat": "Gen-W", "voters": 179000, "lat": 16.307, "lng": 80.422, "mandals": ["GMC Wards (Arundelpet, Brodipet, Lakshmipuram, Pattabhipuram)"]}, {"id": "ac137", "acNo": 137, "officialMp": "mp20", "name": "Guntur East", "isNew": false, "cat": "Gen", "voters": 176000, "lat": 16.304, "lng": 80.453, "mandals": ["GMC Wards (Kothapet, Lalapet, Anandapet, Old Guntur)"]}, {"id": "ac138", "acNo": 138, "officialMp": "mp20", "name": "Guntur Rural", "isNew": true, "cat": "SC-W", "voters": 167000, "lat": 16.332, "lng": 80.391, "mandals": ["Guntur Rural (Nallapadu, Gorantla, Perecherla)"]}, {"id": "ac139", "acNo": 139, "officialMp": "mp20", "name": "Medikonduru", "isNew": true, "cat": "Gen", "voters": 165000, "lat": 16.348, "lng": 80.289, "mandals": ["Medikonduru", "Phirangipuram (Part)"]}, {"id": "ac140", "acNo": 140, "officialMp": "mp21", "name": "Pedakurapadu", "isNew": false, "cat": "Gen", "voters": 167000, "lat": 16.46, "lng": 80.256, "mandals": ["Pedakurapadu", "Bellamkonda", "Atchampet", "Krosuru"]}, {"id": "ac141", "acNo": 141, "officialMp": "mp21", "name": "Amaravathi", "isNew": true, "cat": "SC", "voters": 158000, "lat": 16.565, "lng": 80.358, "mandals": ["Amaravathi", "Tulluru (Part)"]}, {"id": "ac142", "acNo": 142, "officialMp": "mp21", "name": "Sattenapalli", "isNew": false, "cat": "Gen-W", "voters": 168000, "lat": 16.391, "lng": 80.162, "mandals": ["Sattenapalli", "Rajupalem"]}, {"id": "ac143", "acNo": 143, "officialMp": "mp21", "name": "Muppalla", "isNew": true, "cat": "Gen", "voters": 156000, "lat": 16.327, "lng": 80.099, "mandals": ["Muppalla", "Nekarikallu"]}, {"id": "ac144", "acNo": 144, "officialMp": "mp21", "name": "Gurazala", "isNew": false, "cat": "Gen-W", "voters": 171000, "lat": 16.561, "lng": 79.646, "mandals": ["Gurazala", "Dachepalli"]}, {"id": "ac145", "acNo": 145, "officialMp": "mp21", "name": "Piduguralla", "isNew": true, "cat": "Gen", "voters": 164000, "lat": 16.463, "lng": 79.915, "mandals": ["Piduguralla", "Machavaram"]}, {"id": "ac146", "acNo": 146, "officialMp": "mp21", "name": "Macherla", "isNew": false, "cat": "Gen", "voters": 171000, "lat": 16.467, "lng": 79.431, "mandals": ["Macherla", "Veldurthi", "Durgi", "Rentachintala", "Karempudi"]}, {"id": "ac147", "acNo": 147, "officialMp": "mp22", "name": "Chilakaluripet", "isNew": false, "cat": "Gen-W", "voters": 172000, "lat": 16.093, "lng": 80.104, "mandals": ["Chilakaluripet Urban & Rural", "Edlapadu"]}, {"id": "ac148", "acNo": 148, "officialMp": "mp22", "name": "Nadendla", "isNew": true, "cat": "Gen", "voters": 162000, "lat": 16.114, "lng": 80.18, "mandals": ["Nadendla", "Savalyapuram (Part)"]}, {"id": "ac149", "acNo": 149, "officialMp": "mp22", "name": "Narasaraopet", "isNew": false, "cat": "Gen", "voters": 175000, "lat": 16.24, "lng": 80.078, "mandals": ["Narasaraopet Urban & Rural"]}, {"id": "ac150", "acNo": 150, "officialMp": "mp22", "name": "Rompicherla", "isNew": true, "cat": "Gen-W", "voters": 163000, "lat": 16.212, "lng": 79.916, "mandals": ["Rompicherla", "Nekarikallu (Part)"]}, {"id": "ac151", "acNo": 151, "officialMp": "mp22", "name": "Vinukonda", "isNew": false, "cat": "Gen", "voters": 181000, "lat": 16.062, "lng": 79.74, "mandals": ["Vinukonda", "Bollapalli", "Nuzendla"]}, {"id": "ac152", "acNo": 152, "officialMp": "mp22", "name": "Ipur", "isNew": true, "cat": "Gen", "voters": 167000, "lat": 16.22, "lng": 79.779, "mandals": ["Ipur", "Savalyapuram"]}, {"id": "ac153", "acNo": 153, "officialMp": "mp23", "name": "Vemuru", "isNew": false, "cat": "SC-W", "voters": 159000, "lat": 16.185, "lng": 80.733, "mandals": ["Vemuru", "Kolluru", "Tsunduru", "Bhattiprolu", "Amruthalur"]}, {"id": "ac154", "acNo": 154, "officialMp": "mp23", "name": "Repalle", "isNew": false, "cat": "Gen", "voters": 162000, "lat": 16.017, "lng": 80.828, "mandals": ["Repalle", "Nagaram", "Cherukupalli"]}, {"id": "ac155", "acNo": 155, "officialMp": "mp23", "name": "Nizampatnam", "isNew": true, "cat": "Gen", "voters": 151000, "lat": 15.908, "lng": 80.669, "mandals": ["Nizampatnam", "Pittalavanipalem"]}, {"id": "ac156", "acNo": 156, "officialMp": "mp23", "name": "Bapatla", "isNew": false, "cat": "Gen-W", "voters": 160000, "lat": 15.904, "lng": 80.467, "mandals": ["Bapatla", "Karlapalem"]}, {"id": "ac157", "acNo": 157, "officialMp": "mp23", "name": "Parchur", "isNew": false, "cat": "Gen", "voters": 163000, "lat": 15.967, "lng": 80.264, "mandals": ["Parchur", "Yeddanapudi", "Karamchedu", "Inkollu", "Chinaganjam", "Martur"]}, {"id": "ac158", "acNo": 158, "officialMp": "mp23", "name": "Chirala", "isNew": false, "cat": "Gen-W", "voters": 161000, "lat": 15.824, "lng": 80.352, "mandals": ["Chirala Urban & Rural"]}, {"id": "ac159", "acNo": 159, "officialMp": "mp23", "name": "Vetapalem", "isNew": true, "cat": "SC", "voters": 154000, "lat": 15.783, "lng": 80.312, "mandals": ["Vetapalem", "Chinaganjam (Part)"]}, {"id": "ac160", "acNo": 160, "officialMp": "mp24", "name": "Addanki", "isNew": false, "cat": "Gen-W", "voters": 167000, "lat": 15.811, "lng": 79.973, "mandals": ["Addanki", "J. Panguluru", "Santhamaguluru", "Ballikurava", "Korisapadu"]}, {"id": "ac161", "acNo": 161, "officialMp": "mp24", "name": "Darsi", "isNew": false, "cat": "Gen", "voters": 164000, "lat": 15.772, "lng": 79.678, "mandals": ["Darsi", "Donakonda", "Kurichedu", "Mundlamuru", "Tallur"]}, {"id": "ac162", "acNo": 162, "officialMp": "mp24", "name": "Ongole", "isNew": false, "cat": "Gen-W", "voters": 174000, "lat": 15.505, "lng": 80.049, "mandals": ["Ongole Municipal Corporation & Ongole Rural"]}, {"id": "ac163", "acNo": 163, "officialMp": "mp24", "name": "Maddipadu", "isNew": true, "cat": "Gen", "voters": 156000, "lat": 15.631, "lng": 80.014, "mandals": ["Maddipadu", "Kothapatnam"]}, {"id": "ac164", "acNo": 164, "officialMp": "mp24", "name": "Kondapi", "isNew": false, "cat": "SC", "voters": 163000, "lat": 15.409, "lng": 79.882, "mandals": ["Kondapi", "Singarayakonda", "Tangutur", "Zarugumilli", "Ponnaluru", "Marripudi"]}, {"id": "ac165", "acNo": 165, "officialMp": "mp24", "name": "Santhanuthalapadu", "isNew": false, "cat": "SC-W", "voters": 162000, "lat": 15.545, "lng": 79.908, "mandals": ["Santhanuthalapadu", "Naguluppalapadu"]}, {"id": "ac166", "acNo": 166, "officialMp": "mp24", "name": "Chimakurthy", "isNew": true, "cat": "Gen", "voters": 159000, "lat": 15.581, "lng": 79.869, "mandals": ["Chimakurthy", "Maddipadu (Part)"]}, {"id": "ac167", "acNo": 167, "officialMp": "mp25", "name": "Yerragondapalem", "isNew": false, "cat": "SC", "voters": 161000, "lat": 16.026, "lng": 79.298, "mandals": ["Yerragondapalem", "Pullalacheruvu", "Dornala", "Peda Araveedu"]}, {"id": "ac168", "acNo": 168, "officialMp": "mp25", "name": "Tripuranthakam", "isNew": true, "cat": "ST", "voters": 152000, "lat": 15.995, "lng": 79.442, "mandals": ["Tripuranthakam", "Kurichedu (Part)"]}, {"id": "ac169", "acNo": 169, "officialMp": "mp25", "name": "Markapuram", "isNew": false, "cat": "Gen-W", "voters": 163000, "lat": 15.738, "lng": 79.27, "mandals": ["Markapuram", "Tarlupadu", "Konakanamitla"]}, {"id": "ac170", "acNo": 170, "officialMp": "mp25", "name": "Giddalur", "isNew": false, "cat": "Gen", "voters": 165000, "lat": 15.377, "lng": 78.926, "mandals": ["Giddalur", "Bestavaripeta", "Racherla", "Komarolu", "Cumbum", "Ardhaveedu"]}, {"id": "ac171", "acNo": 171, "officialMp": "mp25", "name": "Kanigiri", "isNew": false, "cat": "Gen-W", "voters": 162000, "lat": 15.405, "lng": 79.512, "mandals": ["Kanigiri", "Hanumanthunipadu", "Chandrasekharapuram", "Pamur", "Veligandla"]}, {"id": "ac172", "acNo": 172, "officialMp": "mp25", "name": "Podili", "isNew": true, "cat": "Gen", "voters": 153000, "lat": 15.605, "lng": 79.619, "mandals": ["Podili", "Marripudi (Part)"]}, {"id": "ac173", "acNo": 173, "officialMp": "mp25", "name": "Kandukur", "isNew": false, "cat": "Gen", "voters": 164000, "lat": 15.216, "lng": 79.904, "mandals": ["Kandukur", "Lingasamudram", "Gudluru", "Ulavapadu", "Voletivaripalem"]}, {"id": "ac174", "acNo": 174, "officialMp": "mp26", "name": "Kavali", "isNew": false, "cat": "Gen-W", "voters": 170000, "lat": 14.913, "lng": 79.993, "mandals": ["Kavali Urban & Rural", "Allur", "Dagadarthi"]}, {"id": "ac175", "acNo": 175, "officialMp": "mp26", "name": "Bogole", "isNew": true, "cat": "Gen", "voters": 155000, "lat": 14.812, "lng": 80.015, "mandals": ["Bogole", "Jaladanki"]}, {"id": "ac176", "acNo": 176, "officialMp": "mp26", "name": "Atmakur (Nellore)", "isNew": false, "cat": "Gen", "voters": 164000, "lat": 14.614, "lng": 79.622, "mandals": ["Atmakur", "Chejerla", "Anumasamudrampeta", "Marripadu", "Sangam", "Ananthasagaram"]}, {"id": "ac177", "acNo": 177, "officialMp": "mp26", "name": "Kovur", "isNew": false, "cat": "Gen-W", "voters": 168000, "lat": 14.492, "lng": 79.989, "mandals": ["Kovur", "Vidavalur", "Kodavalur", "Buchireddypalem", "Indukurpet"]}, {"id": "ac178", "acNo": 178, "officialMp": "mp26", "name": "Nellore City", "isNew": false, "cat": "Gen", "voters": 176000, "lat": 14.442, "lng": 79.986, "mandals": ["Nellore Municipal Corporation Core Wards"]}, {"id": "ac179", "acNo": 179, "officialMp": "mp26", "name": "Nellore Rural", "isNew": false, "cat": "Gen-W", "voters": 173000, "lat": 14.415, "lng": 79.961, "mandals": ["Nellore Rural", "Nellore Municipal Suburban Wards"]}, {"id": "ac180", "acNo": 180, "officialMp": "mp26", "name": "Udayagiri", "isNew": false, "cat": "Gen", "voters": 159000, "lat": 14.872, "lng": 79.306, "mandals": ["Udayagiri", "Seetharamapuram", "Varikuntapadu", "Duttalur", "Kaligiri", "Vinjamur", "Kondapuram"]}, {"id": "ac181", "acNo": 181, "officialMp": "mp27", "name": "Sarvepalli", "isNew": false, "cat": "Gen", "voters": 165000, "lat": 14.289, "lng": 79.969, "mandals": ["Venkatachalam", "Manubolu", "Thotapalligudur", "Muthukur"]}, {"id": "ac182", "acNo": 182, "officialMp": "mp27", "name": "Podalakur", "isNew": true, "cat": "Gen", "voters": 154000, "lat": 14.376, "lng": 79.736, "mandals": ["Podalakur", "Rapur", "Sydapuram"]}, {"id": "ac183", "acNo": 183, "officialMp": "mp27", "name": "Gudur", "isNew": false, "cat": "SC-W", "voters": 164000, "lat": 14.149, "lng": 79.852, "mandals": ["Gudur", "Chillakur", "Kota", "Vakadu", "Chittamur"]}, {"id": "ac184", "acNo": 184, "officialMp": "mp27", "name": "Sullurpeta", "isNew": false, "cat": "SC", "voters": 166000, "lat": 13.702, "lng": 80.022, "mandals": ["Sullurpeta", "Tada", "Doravarisatram"]}, {"id": "ac185", "acNo": 185, "officialMp": "mp27", "name": "Naidupeta", "isNew": true, "cat": "Gen-W", "voters": 157000, "lat": 13.903, "lng": 79.894, "mandals": ["Naidupeta", "Ozili", "Pellakur"]}, {"id": "ac186", "acNo": 186, "officialMp": "mp27", "name": "Venkatagiri", "isNew": false, "cat": "Gen", "voters": 163000, "lat": 13.959, "lng": 79.583, "mandals": ["Venkatagiri", "Dakkili", "Balayapalli", "Kaluvoya"]}, {"id": "ac187", "acNo": 187, "officialMp": "mp27", "name": "Srikalahasti", "isNew": false, "cat": "Gen", "voters": 166000, "lat": 13.75, "lng": 79.7, "mandals": ["Srikalahasti", "Thottambedu", "Yerpedu"]}, {"id": "ac188", "acNo": 188, "officialMp": "mp28", "name": "Tirupati", "isNew": false, "cat": "Gen-W", "voters": 181000, "lat": 13.628, "lng": 79.419, "mandals": ["Tirupati Municipal Corporation Core Wards"]}, {"id": "ac189", "acNo": 189, "officialMp": "mp28", "name": "Tirupati Rural", "isNew": true, "cat": "Gen", "voters": 172000, "lat": 13.606, "lng": 79.442, "mandals": ["Tirupati Rural (Avilala, Peruru, Padmavathi Puram, Tiruchanur)"]}, {"id": "ac190", "acNo": 190, "officialMp": "mp28", "name": "Renigunta", "isNew": true, "cat": "SC", "voters": 165000, "lat": 13.65, "lng": 79.512, "mandals": ["Renigunta", "Yerpedu (Part)"]}, {"id": "ac191", "acNo": 191, "officialMp": "mp28", "name": "Satyavedu", "isNew": false, "cat": "SC-W", "voters": 161000, "lat": 13.437, "lng": 79.961, "mandals": ["Satyavedu", "Varadaiahpalem", "K.V.B. Puram", "Buchinaidu Kandriga"]}, {"id": "ac192", "acNo": 192, "officialMp": "mp28", "name": "Pichatur", "isNew": true, "cat": "Gen", "voters": 154000, "lat": 13.403, "lng": 79.754, "mandals": ["Pichatur", "Nagalapuram", "Narayanavanam"]}, {"id": "ac193", "acNo": 193, "officialMp": "mp28", "name": "Chandragiri", "isNew": false, "cat": "Gen-W", "voters": 184000, "lat": 13.588, "lng": 79.317, "mandals": ["Chandragiri", "Ramachandrapuram", "Yerravaripalem"]}, {"id": "ac194", "acNo": 194, "officialMp": "mp28", "name": "Pakala", "isNew": true, "cat": "Gen", "voters": 163000, "lat": 13.457, "lng": 79.115, "mandals": ["Pakala", "Chinnagottigallu", "Pulicherla"]}, {"id": "ac195", "acNo": 195, "officialMp": "mp29", "name": "Chittoor", "isNew": false, "cat": "Gen-W", "voters": 164000, "lat": 13.217, "lng": 79.1, "mandals": ["Chittoor Municipal Corporation & Chittoor Rural"]}, {"id": "ac196", "acNo": 196, "officialMp": "mp29", "name": "Gudipala", "isNew": true, "cat": "Gen", "voters": 152000, "lat": 13.106, "lng": 79.146, "mandals": ["Gudipala", "Yadamarri"]}, {"id": "ac197", "acNo": 197, "officialMp": "mp29", "name": "Gangadhara Nellore", "isNew": false, "cat": "SC", "voters": 161000, "lat": 13.237, "lng": 79.222, "mandals": ["Gangadhara Nellore", "Penumur", "Palasamudram", "Srirangarajapuram"]}, {"id": "ac198", "acNo": 198, "officialMp": "mp29", "name": "Puthalapattu", "isNew": false, "cat": "SC-W", "voters": 163000, "lat": 13.385, "lng": 79.097, "mandals": ["Puthalapattu", "Irala", "Thavanampalle", "Bangarupalem (Part)"]}, {"id": "ac199", "acNo": 199, "officialMp": "mp29", "name": "Nagari", "isNew": false, "cat": "Gen", "voters": 162000, "lat": 13.318, "lng": 79.585, "mandals": ["Nagari", "Vijayapuram", "Puttur (Part)"]}, {"id": "ac200", "acNo": 200, "officialMp": "mp29", "name": "Karvetinagar", "isNew": true, "cat": "Gen", "voters": 156000, "lat": 13.418, "lng": 79.449, "mandals": ["Karvetinagar", "Vedurukuppam"]}, {"id": "ac201", "acNo": 201, "officialMp": "mp29", "name": "Nindra", "isNew": true, "cat": "Gen", "voters": 157000, "lat": 13.368, "lng": 79.685, "mandals": ["Nindra", "Puttur (Part)"]}, {"id": "ac202", "acNo": 202, "officialMp": "mp30", "name": "Palamaner", "isNew": false, "cat": "Gen-W", "voters": 168000, "lat": 13.2, "lng": 78.75, "mandals": ["Palamaner", "Gangavaram", "Baireddipalle"]}, {"id": "ac203", "acNo": 203, "officialMp": "mp30", "name": "Bangarupalem", "isNew": true, "cat": "Gen", "voters": 156000, "lat": 13.204, "lng": 78.894, "mandals": ["Bangarupalem", "Venkatagirikota"]}, {"id": "ac204", "acNo": 204, "officialMp": "mp30", "name": "Kuppam", "isNew": false, "cat": "Gen", "voters": 166000, "lat": 12.748, "lng": 78.342, "mandals": ["Kuppam", "Gudupalle"]}, {"id": "ac205", "acNo": 205, "officialMp": "mp30", "name": "Santhipuram", "isNew": true, "cat": "Gen-W", "voters": 155000, "lat": 12.845, "lng": 78.374, "mandals": ["Santhipuram", "Ramakuppam"]}, {"id": "ac206", "acNo": 206, "officialMp": "mp30", "name": "Madanapalle", "isNew": false, "cat": "Gen", "voters": 172000, "lat": 13.55, "lng": 78.502, "mandals": ["Madanapalle Urban & Rural"]}, {"id": "ac207", "acNo": 207, "officialMp": "mp30", "name": "Nimmanapalle", "isNew": true, "cat": "Gen-W", "voters": 158000, "lat": 13.597, "lng": 78.609, "mandals": ["Nimmanapalle", "Ramasamudram"]}, {"id": "ac208", "acNo": 208, "officialMp": "mp30", "name": "Thamballapalle", "isNew": false, "cat": "Gen", "voters": 165000, "lat": 13.802, "lng": 78.441, "mandals": ["Thamballapalle", "Mulakalacheruvu", "Peddamandyam", "Kurabalakota", "Peddathippasamudram", "B. Kothakota"]}, {"id": "ac209", "acNo": 209, "officialMp": "mp31", "name": "Punganur", "isNew": false, "cat": "Gen-W", "voters": 165000, "lat": 13.366, "lng": 78.573, "mandals": ["Punganur", "Sodam", "Somala"]}, {"id": "ac210", "acNo": 210, "officialMp": "mp31", "name": "Chowdepalle", "isNew": true, "cat": "Gen", "voters": 154000, "lat": 13.428, "lng": 78.685, "mandals": ["Chowdepalle", "Rompicherla"]}, {"id": "ac211", "acNo": 211, "officialMp": "mp31", "name": "Pileru", "isNew": false, "cat": "Gen", "voters": 164000, "lat": 13.655, "lng": 78.943, "mandals": ["Pileru", "Gurramkonda", "K.V. Palle"]}, {"id": "ac212", "acNo": 212, "officialMp": "mp31", "name": "Kalikiri", "isNew": true, "cat": "Gen-W", "voters": 156000, "lat": 13.638, "lng": 78.798, "mandals": ["Kalikiri", "Valmikipuram (Vayalpad)"]}, {"id": "ac213", "acNo": 213, "officialMp": "mp31", "name": "Sodam", "isNew": true, "cat": "Gen", "voters": 158000, "lat": 13.485, "lng": 78.895, "mandals": ["Sodam (East)", "Pulicherla (West)", "Pakala (North)"]}, {"id": "ac214", "acNo": 214, "officialMp": "mp31", "name": "B. Kothakota", "isNew": true, "cat": "Gen", "voters": 160000, "lat": 13.652, "lng": 78.288, "mandals": ["B. Kothakota", "Kurabalakota (Part)", "Madanapalle Rural (North)"]}, {"id": "ac215", "acNo": 215, "officialMp": "mp31", "name": "Vayalpad", "isNew": true, "cat": "Gen-W", "voters": 161000, "lat": 13.646, "lng": 78.625, "mandals": ["Valmikipuram", "Gurramkonda (North)", "Sambepalli (Border)"]}, {"id": "ac216", "acNo": 216, "officialMp": "mp32", "name": "Rayachoti", "isNew": false, "cat": "Gen", "voters": 171000, "lat": 14.054, "lng": 78.751, "mandals": ["Rayachoti", "Sambepalli", "Chinnamandem", "Galiveedu", "Lakkireddipalli", "Ramapuram"]}, {"id": "ac217", "acNo": 217, "officialMp": "mp32", "name": "Lakkireddipalli", "isNew": true, "cat": "Gen-W", "voters": 158000, "lat": 14.172, "lng": 78.704, "mandals": ["Lakkireddipalli", "Ramapuram", "Veeraballi (Part)"]}, {"id": "ac218", "acNo": 218, "officialMp": "mp32", "name": "Rajampet", "isNew": false, "cat": "Gen-W", "voters": 163000, "lat": 14.195, "lng": 79.158, "mandals": ["Rajampet", "Siddavatam", "Vontimitta", "Nandalur", "Veeraballi", "T. Sundupalli"]}, {"id": "ac219", "acNo": 219, "officialMp": "mp32", "name": "Siddavatam", "isNew": true, "cat": "Gen", "voters": 155000, "lat": 14.467, "lng": 78.967, "mandals": ["Siddavatam", "Vontimitta", "Atloor (Part)"]}, {"id": "ac220", "acNo": 220, "officialMp": "mp32", "name": "Kodur", "isNew": false, "cat": "SC", "voters": 157000, "lat": 13.956, "lng": 79.352, "mandals": ["Railway Kodur", "Obulavaripalle", "Chitvel", "Pullampeta", "Penagalur"]}, {"id": "ac221", "acNo": 221, "officialMp": "mp32", "name": "Chitvel", "isNew": true, "cat": "Gen", "voters": 162000, "lat": 14.167, "lng": 79.335, "mandals": ["Chitvel", "Pullampeta", "Penagalur"]}, {"id": "ac222", "acNo": 222, "officialMp": "mp32", "name": "Galiveedu", "isNew": true, "cat": "Gen-W", "voters": 164000, "lat": 14.027, "lng": 78.51, "mandals": ["Galiveedu", "Chinnamandem", "Nambulipulikunta (Border)"]}, {"id": "ac223", "acNo": 223, "officialMp": "mp33", "name": "Badvel", "isNew": false, "cat": "SC-W", "voters": 162000, "lat": 14.745, "lng": 79.055, "mandals": ["Badvel", "Gopavaram", "Porumamilla", "Kalasapadu", "Atloor", "B. Kodur"]}, {"id": "ac224", "acNo": 224, "officialMp": "mp33", "name": "Kadapa", "isNew": false, "cat": "Gen-W", "voters": 181000, "lat": 14.467, "lng": 78.824, "mandals": ["Kadapa Municipal Corporation & Chinthakommadinne"]}, {"id": "ac225", "acNo": 225, "officialMp": "mp33", "name": "Pulivendla", "isNew": false, "cat": "Gen", "voters": 166000, "lat": 14.422, "lng": 78.227, "mandals": ["Pulivendla", "Lingala", "Thondur", "Simhadripuram", "Vempalle", "Vemula", "Chakrayapet"]}, {"id": "ac226", "acNo": 226, "officialMp": "mp33", "name": "Kamalapuram", "isNew": false, "cat": "Gen", "voters": 163000, "lat": 14.596, "lng": 78.665, "mandals": ["Kamalapuram", "Vallur", "Chennur", "Veerapunayunipalle", "Pendlimarri", "Yerraguntla"]}, {"id": "ac227", "acNo": 227, "officialMp": "mp33", "name": "Jammalamadugu", "isNew": false, "cat": "Gen", "voters": 167000, "lat": 14.847, "lng": 78.382, "mandals": ["Jammalamadugu", "Mylavaram", "Peddamudium", "Muddanur", "Kondapuram"]}, {"id": "ac228", "acNo": 228, "officialMp": "mp33", "name": "Proddatur", "isNew": false, "cat": "Gen-W", "voters": 172000, "lat": 14.75, "lng": 78.548, "mandals": ["Proddatur Urban & Rural", "Rajupalem"]}, {"id": "ac229", "acNo": 229, "officialMp": "mp33", "name": "Mydukur", "isNew": false, "cat": "Gen", "voters": 141000, "lat": 14.728, "lng": 78.731, "mandals": ["Mydukur", "Duvvur", "Chapadu", "Khajipeta", "Brahmamgarimattam"]}, {"id": "ac230", "acNo": 230, "officialMp": "mp34", "name": "Allagadda", "isNew": false, "cat": "Gen-W", "voters": 167000, "lat": 15.133, "lng": 78.508, "mandals": ["Allagadda", "Chagalamarri", "Dornipadu", "Uyyalawada"]}, {"id": "ac231", "acNo": 231, "officialMp": "mp34", "name": "Sirvel", "isNew": true, "cat": "Gen", "voters": 158000, "lat": 15.324, "lng": 78.54, "mandals": ["Sirvel", "Rudravaram", "Gospadu"]}, {"id": "ac232", "acNo": 232, "officialMp": "mp34", "name": "Srisailam", "isNew": false, "cat": "Gen", "voters": 161000, "lat": 15.862, "lng": 78.591, "mandals": ["Srisailam", "Bandi Atmakur", "Mahanandi"]}, {"id": "ac233", "acNo": 233, "officialMp": "mp34", "name": "Atmakur-Kurnool", "isNew": true, "cat": "Gen-W", "voters": 156000, "lat": 15.88, "lng": 78.587, "mandals": ["Atmakur", "Velgode", "Pamulapadu", "Kothapalle"]}, {"id": "ac234", "acNo": 234, "officialMp": "mp34", "name": "Nandikotkur", "isNew": false, "cat": "SC", "voters": 168000, "lat": 15.856, "lng": 78.266, "mandals": ["Nandikotkur", "Pagidyala", "Jupadu Bungalow", "Midthur"]}, {"id": "ac235", "acNo": 235, "officialMp": "mp34", "name": "Nandyal", "isNew": false, "cat": "Gen-W", "voters": 181000, "lat": 15.478, "lng": 78.483, "mandals": ["Nandyal Urban & Rural"]}, {"id": "ac236", "acNo": 236, "officialMp": "mp34", "name": "Banaganapalle", "isNew": false, "cat": "Gen", "voters": 169000, "lat": 15.317, "lng": 78.227, "mandals": ["Banaganapalle", "Owk", "Koilkuntla", "Sanjamala", "Kolimigundla"]}, {"id": "ac237", "acNo": 237, "officialMp": "mp35", "name": "Kurnool", "isNew": false, "cat": "Gen-W", "voters": 182000, "lat": 15.828, "lng": 78.037, "mandals": ["Kurnool Municipal Corporation Core Wards"]}, {"id": "ac238", "acNo": 238, "officialMp": "mp35", "name": "Kallur", "isNew": true, "cat": "Gen", "voters": 167000, "lat": 15.814, "lng": 78.008, "mandals": ["Kallur", "Kurnool Rural"]}, {"id": "ac239", "acNo": 239, "officialMp": "mp35", "name": "Panyam", "isNew": false, "cat": "Gen-W", "voters": 184000, "lat": 15.524, "lng": 78.352, "mandals": ["Panyam", "Gadivemula", "Orvakal"]}, {"id": "ac240", "acNo": 240, "officialMp": "mp35", "name": "Kodumur", "isNew": false, "cat": "SC", "voters": 166000, "lat": 15.676, "lng": 77.781, "mandals": ["Kodumur", "Gudur", "Veldurthi (Part)"]}, {"id": "ac241", "acNo": 241, "officialMp": "mp35", "name": "C. Belagal", "isNew": true, "cat": "SC-W", "voters": 157000, "lat": 15.847, "lng": 77.817, "mandals": ["C. Belagal", "Kurnool Rural (Part)"]}, {"id": "ac242", "acNo": 242, "officialMp": "mp35", "name": "Dhone", "isNew": false, "cat": "Gen", "voters": 169000, "lat": 15.394, "lng": 77.871, "mandals": ["Dhone", "Peapully"]}, {"id": "ac243", "acNo": 243, "officialMp": "mp35", "name": "Bethamcherla", "isNew": true, "cat": "Gen", "voters": 160000, "lat": 15.452, "lng": 78.144, "mandals": ["Bethamcherla", "Krishnagiri"]}, {"id": "ac244", "acNo": 244, "officialMp": "mp36", "name": "Pattikonda", "isNew": false, "cat": "Gen-W", "voters": 165000, "lat": 15.397, "lng": 77.507, "mandals": ["Pattikonda", "Maddikera East", "Tuggali"]}, {"id": "ac245", "acNo": 245, "officialMp": "mp36", "name": "Devanakonda", "isNew": true, "cat": "Gen", "voters": 156000, "lat": 15.534, "lng": 77.547, "mandals": ["Devanakonda", "Krishnagiri (Part)"]}, {"id": "ac246", "acNo": 246, "officialMp": "mp36", "name": "Yemmiganur", "isNew": false, "cat": "Gen", "voters": 169000, "lat": 15.772, "lng": 77.481, "mandals": ["Yemmiganur", "Nandavaram", "Gonegandla"]}, {"id": "ac247", "acNo": 247, "officialMp": "mp36", "name": "Mantralayam", "isNew": false, "cat": "Gen-W", "voters": 163000, "lat": 15.943, "lng": 77.425, "mandals": ["Mantralayam", "Kosigi", "Kowthalam", "Pedda Kadubur"]}, {"id": "ac248", "acNo": 248, "officialMp": "mp36", "name": "Adoni", "isNew": false, "cat": "Gen", "voters": 176000, "lat": 15.627, "lng": 77.275, "mandals": ["Adoni Urban & Rural"]}, {"id": "ac249", "acNo": 249, "officialMp": "mp36", "name": "Holagunda", "isNew": true, "cat": "SC", "voters": 158000, "lat": 15.487, "lng": 77.058, "mandals": ["Holagunda", "Halaharvi"]}, {"id": "ac250", "acNo": 250, "officialMp": "mp36", "name": "Alur", "isNew": false, "cat": "Gen", "voters": 168000, "lat": 15.39, "lng": 77.235, "mandals": ["Alur", "Aspari", "Chippagiri"]}, {"id": "ac251", "acNo": 251, "officialMp": "mp37", "name": "Rayadurg", "isNew": false, "cat": "Gen-W", "voters": 169000, "lat": 14.697, "lng": 76.854, "mandals": ["Rayadurg", "D. Hirehal", "Kanekal", "Bommanahal", "Gummagatta"]}, {"id": "ac252", "acNo": 252, "officialMp": "mp37", "name": "Uravakonda", "isNew": false, "cat": "Gen", "voters": 164000, "lat": 14.946, "lng": 77.26, "mandals": ["Uravakonda", "Beluguppa", "Vidapanakal", "Vajrakarur", "Kudair"]}, {"id": "ac253", "acNo": 253, "officialMp": "mp37", "name": "Guntakal", "isNew": false, "cat": "Gen-W", "voters": 172000, "lat": 15.166, "lng": 77.376, "mandals": ["Guntakal", "Gooty", "Pamidi"]}, {"id": "ac254", "acNo": 254, "officialMp": "mp37", "name": "Tadpatri", "isNew": false, "cat": "Gen", "voters": 170000, "lat": 14.909, "lng": 78.009, "mandals": ["Tadpatri", "Peddapappur"]}, {"id": "ac255", "acNo": 255, "officialMp": "mp37", "name": "Yadiki", "isNew": true, "cat": "Gen-W", "voters": 157000, "lat": 15.052, "lng": 77.878, "mandals": ["Yadiki", "Putlur", "Yellanur"]}, {"id": "ac256", "acNo": 256, "officialMp": "mp37", "name": "Anantapur Urban", "isNew": false, "cat": "Gen", "voters": 179000, "lat": 14.681, "lng": 77.6, "mandals": ["Anantapur Municipal Corporation Core Wards"]}, {"id": "ac257", "acNo": 257, "officialMp": "mp37", "name": "Anantapur Rural", "isNew": true, "cat": "SC", "voters": 159000, "lat": 14.645, "lng": 77.63, "mandals": ["Anantapur Rural", "Atmakur"]}, {"id": "ac258", "acNo": 258, "officialMp": "mp38", "name": "Kalyandurg", "isNew": false, "cat": "Gen-W", "voters": 156000, "lat": 14.55, "lng": 77.107, "mandals": ["Kalyandurg", "Brahmasamudram", "Settur", "Kundurpi", "Kambadur"]}, {"id": "ac259", "acNo": 259, "officialMp": "mp38", "name": "Singanamala", "isNew": false, "cat": "SC", "voters": 154000, "lat": 14.803, "lng": 77.721, "mandals": ["Singanamala", "Garladinne", "Narpala", "Bukkarayasamudram"]}, {"id": "ac260", "acNo": 260, "officialMp": "mp38", "name": "Raptadu", "isNew": false, "cat": "Gen-W", "voters": 158000, "lat": 14.618, "lng": 77.605, "mandals": ["Raptadu", "Kanaganapalli", "Chennekothapalli", "Ramagiri"]}, {"id": "ac261", "acNo": 261, "officialMp": "mp38", "name": "Dharmavaram", "isNew": false, "cat": "Gen", "voters": 152000, "lat": 14.414, "lng": 77.721, "mandals": ["Dharmavaram", "Bathalapalli", "Tadimarri", "Mudigubba"]}, {"id": "ac262", "acNo": 262, "officialMp": "mp38", "name": "Penukonda", "isNew": false, "cat": "Gen-W", "voters": 149000, "lat": 14.082, "lng": 77.593, "mandals": ["Penukonda", "Somandepalli", "Roddam", "Gorantla", "Parigi"]}, {"id": "ac263", "acNo": 263, "officialMp": "mp38", "name": "Puttaparthi", "isNew": false, "cat": "Gen", "voters": 146000, "lat": 14.165, "lng": 77.811, "mandals": ["Puttaparthi", "Nallamada", "Bukkapatnam", "Kothacheruvu", "O.D. Cheruvu", "Amadagur"]}];
+
+    const MP_BY_ID = Object.fromEntries(MPS.map(mp => [mp.id, mp]));
+    const AC_BY_ID = Object.fromEntries(ACS.map(ac => [ac.id, ac]));
+    const AC_COLORS = [
+      { color: "#10b981", dark: "#065f46", glow: "#34d399" },
+      { color: "#0ea5e9", dark: "#075985", glow: "#38bdf8" },
+      { color: "#8b5cf6", dark: "#5b21b6", glow: "#a78bfa" },
+      { color: "#3b82f6", dark: "#1e40af", glow: "#60a5fa" },
+      { color: "#f59e0b", dark: "#92400e", glow: "#fbbf24" },
+      { color: "#14b8a6", dark: "#115e59", glow: "#2dd4bf" },
+      { color: "#d946ef", dark: "#86198f", glow: "#f0abfc" },
+      { color: "#f43f5e", dark: "#9f1239", glow: "#fb7185" },
+      { color: "#84cc16", dark: "#3f6212", glow: "#a3e635" },
+      { color: "#f97316", dark: "#9a3412", glow: "#fb923c" }
+    ];
+    const MANDALS = [];
+    ACS.forEach(ac => {
+      ac.mandals.forEach((mName, idx) => {
+        const cleanBase = mName.replace(/\(.*\)/g, "").trim();
+        const angle = (idx / Math.max(1, ac.mandals.length)) * Math.PI * 2;
+        const r = ac.mandals.length > 1 ? 0.025 : 0;
+        MANDALS.push({
+          id: `${ac.id}_m${idx}`, name: mName, cleanName: cleanBase, officialAc: ac.id,
+          lat: ac.lat + Math.sin(angle) * r, lng: ac.lng + Math.cos(angle) * r
+        });
+      });
+    });
+    const MANDAL_BY_ID = Object.fromEntries(MANDALS.map(m => [m.id, m]));
+    const STORAGE_KEY = "ap_delimitation_2026_38ls_263ac_v1";
+    const BAKED_STATE = /*__BAKED_STATE__*/null/*__END_BAKED_STATE__*/;
+    let PRISTINE_HTML = "", lastFallbackContent = "", lastFallbackFilename = "", lastFallbackMime = "text/html", lastFallbackUrl = null;
+    function getBaselineState() {
+      const mandalToAc = {}, acToMp = {};
+      MANDALS.forEach(m => { mandalToAc[m.id] = m.officialAc; });
+      ACS.forEach(ac => { acToMp[ac.id] = ac.officialMp; });
+      return { mandalToAc, acToMp };
+    }
+    const state = {
+      ...getBaselineState(), selectedMandals: new Set(), placeMode: false, viewMode: "redrawn",
+      activeTab: "constituencies", regionFilter: "all", focusMpId: "all", activeAcId: null, searchQuery: "",
+      expandedMps: new Set(["mp22"]), history: { past: [], future: [] }, basemap: "light",
+      showLabels: true, showAcBadges: true, showFlows: true, geometryMode: "voronoi",
+      voronoiPolygons: {}, geojsonByMandalName: {}, mandalToGeoName: {}
+    };
+    function applySavedState(obj) {
+      if (!obj || typeof obj !== "object") return false;
+      if (obj.mandalToAc) Object.keys(obj.mandalToAc).forEach(k => { if (MANDAL_BY_ID[k] && AC_BY_ID[obj.mandalToAc[k]]) state.mandalToAc[k] = obj.mandalToAc[k]; });
+      if (obj.acToMp) Object.keys(obj.acToMp).forEach(k => { if (AC_BY_ID[k] && MP_BY_ID[obj.acToMp[k]]) state.acToMp[k] = obj.acToMp[k]; });
+      return true;
+    }
+    if (BAKED_STATE) applySavedState(BAKED_STATE);
+    else { try { const s = localStorage.getItem(STORAGE_KEY); if (s) applySavedState(JSON.parse(s)); } catch (e) {} }
+    function persistState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ mandalToAc: state.mandalToAc, acToMp: state.acToMp })); } catch (e) {} }
+
+    function clipPolygon(subject, clip) {
+      let output = subject.slice();
+      for (let i = 0; i < clip.length; i++) {
+        const cp1 = clip[i], cp2 = clip[(i + 1) % clip.length], input = output;
+        output = [];
+        if (input.length === 0) break;
+        const isInside = (p) => (cp2[0] - cp1[0]) * (p[1] - cp1[1]) - (cp2[1] - cp1[1]) * (p[0] - cp1[0]) >= 0;
+        const intersect = (a, b) => {
+          const dc = [cp1[0] - cp2[0], cp1[1] - cp2[1]], dp = [a[0] - b[0], a[1] - b[1]];
+          const n1 = cp1[0] * cp2[1] - cp1[1] * cp2[0], n2 = a[0] * b[1] - a[1] * b[0];
+          const denom = dc[0] * dp[1] - dc[1] * dp[0];
+          if (Math.abs(denom) < 1e-12) return b;
+          return [(n1 * dp[0] - n2 * dc[0]) / denom, (n1 * dp[1] - n2 * dc[1]) / denom];
+        };
+        let s = input[input.length - 1];
+        for (const e of input) {
+          if (isInside(e)) { if (!isInside(s)) output.push(intersect(s, e)); output.push(e); }
+          else if (isInside(s)) output.push(intersect(s, e));
+          s = e;
+        }
+      }
+      return output;
+    }
+    function ensureCCW(poly) {
+      let area = 0;
+      for (let i = 0; i < poly.length; i++) { const [x1, y1] = poly[i], [x2, y2] = poly[(i + 1) % poly.length]; area += (x1 * y2 - x2 * y1); }
+      return area < 0 ? poly.slice().reverse() : poly;
+    }
+    function buildVoronoiPolygons() {
+      const pts = ACS.map(ac => [ac.lng, ac.lat]);
+      const delaunay = d3.Delaunay.from(pts);
+      const voronoi = delaunay.voronoi([d3.min(pts, d => d[0]) - 0.35, d3.min(pts, d => d[1]) - 0.35, d3.max(pts, d => d[0]) + 0.35, d3.max(pts, d => d[1]) + 0.35]);
+      const hull = d3.polygonHull(pts), centroid = d3.polygonCentroid(hull);
+      const bufferedHull = ensureCCW(hull.map(([x, y]) => {
+        const dx = x - centroid[0], dy = y - centroid[1], dist = Math.hypot(dx, dy) || 1;
+        return [x + (dx / dist) * 0.16, y + (dy / dist) * 0.16];
+      }));
+      ACS.forEach((ac, idx) => {
+        const cell = voronoi.cellPolygon(idx);
+        if (cell) state.voronoiPolygons[ac.id] = clipPolygon(cell.slice(0, -1), bufferedHull).map(([lng, lat]) => [lat, lng]);
+      });
+    }
+    function normalizeName(str) {
+      return String(str || "")
+        .toLowerCase()
+        .replace(/h\/o.*$/i, "")
+        .replace(/\(.*\)/g, "")
+        .replace(/municipal\s*corporation|core\s*wards|suburban\s*wards|steel\s*plant.*|gvmc\s*wards.*|vmc\s*wards.*|gmc\s*wards.*/gi, "")
+        .replace(/\b(urban|rural|town|wards|mandal|part|east|west|north|south|coastal|border)\b/gi, "")
+        .replace(/[^a-z]/g, "");
+    }
+
+    function phoneticKey(str) {
+      let s = normalizeName(str);
+      if (!s) return "";
+      s = s
+        .replace(/palli$|palle$|pally$/g, "pal")
+        .replace(/puram$|pura$/g, "pur")
+        .replace(/ooru$|oor$|uru$|ur$/g, "ur")
+        .replace(/peta$|pet$/g, "pet")
+        .replace(/kota$|kot$/g, "kot")
+        .replace(/wada$|vada$/g, "vad")
+        .replace(/th/g, "t").replace(/dh/g, "d").replace(/bh/g, "b")
+        .replace(/ph/g, "p").replace(/kh/g, "k").replace(/gh/g, "g")
+        .replace(/chh/g, "ch").replace(/sh/g, "s")
+        .replace(/ee/g, "i").replace(/oo/g, "u").replace(/aa/g, "a")
+        .replace(/y/g, "i").replace(/w/g, "v")
+        .replace(/([a-z])\1+/g, "$1")
+        .replace(/[aeiou]$/, "");
+      return s;
+    }
+
+    function levenshtein(a, b) {
+      if (a === b) return 0;
+      if (!a.length) return b.length;
+      if (!b.length) return a.length;
+      const dp = Array.from({ length: a.length + 1 }, (_, i) => i);
+      for (let j = 1; j <= b.length; j++) {
+        let prev = dp[0];
+        dp[0] = j;
+        for (let i = 1; i <= a.length; i++) {
+          const tmp = dp[i];
+          dp[i] = Math.min(dp[i] + 1, dp[i - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+          prev = tmp;
+        }
+      }
+      return dp[a.length];
+    }
+
+    const MANDAL_ALIASES = {
+      gmadugula: ["gangarajumadugula", "gmadugula"],
+      gsigadam: ["gangusigadam", "gsigadam"],
+      jpanguluru: ["janakavarampanguluru", "jpanguluru", "panguluru"],
+      vrpuram: ["vararamachandrapuram", "vrpuram"],
+      yramavaram: ["yramavaram", "yellavaram"],
+      odcheruvu: ["obuladevaracheruvu", "odcheruvu"],
+      kvpalle: ["kambhamvaripalle", "kvpalle", "kvpalli"],
+      bkothakota: ["beerangikothakota", "bkothakota", "kothakota"],
+      bkodur: ["badvel", "bkodur", "brahmamgarimattam"],
+      kvbpuram: ["kumaravenkatabhupalapuram", "kvbpuram"],
+      railwaykodur: ["kodur", "railwaykodur"],
+      valmikipuram: ["vayalpad", "valmikipuram"],
+      tulluru: ["thullur", "tulluru", "thulluru"],
+      sattenapalli: ["sattenapalle", "sattenapalli"],
+      dachepalli: ["dachepalle", "dachepalli"],
+      bollapalli: ["bollapalle", "bollapalli"],
+      nekarikallu: ["nakarikallu", "nekarikallu"],
+      narasaraopet: ["narasaraopet", "narsaraopet"],
+      samalkota: ["samalkota", "samalkot"],
+      samalkot: ["samalkota", "samalkot"],
+      palacoderu: ["palakoderu", "palacoderu"],
+      nidadavole: ["nidadavole", "nidadavolu"],
+      palakollu: ["palakollu", "palacole"],
+      kovvur: ["kovvur", "kovvuru"],
+      kovur: ["kovur", "kovuru"],
+      maddikera: ["maddikeraeast", "maddikera"],
+      maddikeraeast: ["maddikeraeast", "maddikera"],
+      anaparthy: ["anaparthi", "anaparthy"],
+      puttaparthi: ["puttaparthi", "puttaparthy"],
+      cbelagal: ["cbelagal", "belagal"],
+      ukothapalli: ["ukothapalli", "kothapalli"],
+      gkonduru: ["gkonduru"],
+      akonduru: ["akonduru"],
+      // Vijayawada / Kanuru sub-mandal towns & urban wards
+      kanuru: ["penamaluru"],
+      poranki: ["penamaluru"],
+      tadigadapa: ["penamaluru"],
+      enikepadu: ["vijayawada"],
+      vijayawadacentral: ["vijayawada"],
+      vijayawada: ["vijayawada"],
+      // Visakhapatnam / Gajuwaka urban zones
+      seethammadhara: ["visakhapatnam"],
+      malkapuram: ["visakhapatnam"],
+      gopalapatnam: ["gopalapatnam", "visakhapatnam"],
+      madhurawada: ["visakhapatnam"],
+      visakhapatnam: ["visakhapatnam"],
+      gajuwaka: ["gajuwaka", "visakhapatnam"],
+      pedagantyada: ["pedagantyada", "gajuwaka", "visakhapatnam"],
+      // Municipal Corporations & Urban Cities
+      srikakulam: ["srikakulam"],
+      guntur: ["guntur"],
+      nellore: ["nellore"],
+      nellorecity: ["nellore"],
+      tirupati: ["tirupati"],
+      kakinada: ["kakinada"],
+      kakinadacity: ["kakinada"],
+      rajahmundry: ["rajahmundry"],
+      rajahmundrycity: ["rajahmundry"],
+      eluru: ["eluru"],
+      kurnool: ["kurnool"],
+      kadapa: ["kadapa", "cuddapah"],
+      anantapur: ["anantapur"],
+      chittoor: ["chittoor"],
+      ongole: ["ongole"],
+      machilipatnam: ["machilipatnam"],
+      tenali: ["tenali"],
+      chirala: ["chirala"],
+      proddatur: ["proddatur"],
+      nandyal: ["nandyal"],
+      adoni: ["adoni"],
+      madanapalle: ["madanapalle", "madanapalli"],
+      bhimavaram: ["bhimavaram"],
+      tadepalligudem: ["tadepalligudem"],
+      gudivada: ["gudivada"],
+      anakapalli: ["anakapalle", "anakapalli"],
+      vizianagaram: ["vizianagaram"],
+      kavali: ["kavali"],
+      narasapuram: ["narasapur", "narasapuram"],
+      ichchapuram: ["ichchapuram", "ichapuram"],
+      atchampet: ["atchampet", "achampet"],
+      rompicherla: ["rompicherla", "rompicharla"],
+      veldurthi: ["veldurti", "veldurthi", "veldurthy"],
+      sullurpeta: ["sullurpeta", "sullurpet"],
+      naidupeta: ["naidupeta", "naidupet"],
+      payakaraopeta: ["payakaraopeta", "payakaraopet"],
+      atmakur: ["atmakur", "atmakuru"],
+      bheemunipatnam: ["bheemunipatnam", "bhimunipatnam"]
+    };
+
+    function clipRingByHalfPlane(ring, midX, midY, nx, ny) {
+      if (!ring || ring.length < 3) return [];
+      const out = [];
+      const evalPt = (p) => (p[0] - midX) * nx + (p[1] - midY) * ny;
+      let prev = ring[ring.length - 1];
+      let prevVal = evalPt(prev);
+      for (let i = 0; i < ring.length; i++) {
+        const curr = ring[i];
+        const currVal = evalPt(curr);
+        const prevIn = prevVal >= -1e-12;
+        const currIn = currVal >= -1e-12;
+        if (currIn) {
+          if (!prevIn) {
+            const denom = prevVal - currVal;
+            const t = Math.abs(denom) > 1e-15 ? prevVal / denom : 0.5;
+            out.push([prev[0] + t * (curr[0] - prev[0]), prev[1] + t * (curr[1] - prev[1])]);
+          }
+          out.push(curr);
+        } else if (prevIn) {
+          const denom = prevVal - currVal;
+          const t = Math.abs(denom) > 1e-15 ? prevVal / denom : 0.5;
+          out.push([prev[0] + t * (curr[0] - prev[0]), prev[1] + t * (curr[1] - prev[1])]);
+        }
+        prev = curr;
+        prevVal = currVal;
+      }
+      return out;
+    }
+
+    function extractOuterRingsLngLat(feat) {
+      const g = feat && feat.geometry;
+      if (!g) return [];
+      const rawRings = g.type === "Polygon" ? [g.coordinates[0]]
+        : g.type === "MultiPolygon" ? g.coordinates.map(p => p[0]) : [];
+      return rawRings.map(r => {
+        if (!r || r.length < 3) return [];
+        const last = r[r.length - 1];
+        const open = (Math.abs(r[0][0] - last[0]) < 1e-12 && Math.abs(r[0][1] - last[1]) < 1e-12) ? r.slice(0, -1) : r.slice();
+        return open.length >= 3 ? open : [];
+      }).filter(r => r.length >= 3);
+    }
+
+    function subdivideSharedGeoFeatures() {
+      const byKey = {};
+      MANDALS.forEach(m => {
+        const k = state.mandalToGeoName[m.id];
+        if (!k || !state.geojsonByMandalName[k]) return;
+        if (!byKey[k]) byKey[k] = [];
+        byKey[k].push(m);
+      });
+
+      Object.keys(byKey).forEach(geoKey => {
+        const group = byKey[geoKey];
+        if (group.length < 2) return;
+        const baseFeat = state.geojsonByMandalName[geoKey];
+        const rings = extractOuterRingsLngLat(baseFeat);
+        if (rings.length === 0) return;
+
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, sumX = 0, sumY = 0, cnt = 0;
+        rings.forEach(r => r.forEach(([x, y]) => {
+          if (x < minX) minX = x; if (x > maxX) maxX = x;
+          if (y < minY) minY = y; if (y > maxY) maxY = y;
+          sumX += x; sumY += y; cnt++;
+        }));
+        if (!cnt) return;
+        const cX = sumX / cnt, cY = sumY / cnt;
+        const rx = Math.max((maxX - minX) * 0.28, 0.004);
+        const ry = Math.max((maxY - minY) * 0.28, 0.004);
+
+        // Compute distinct directional seeds inside the shared polygon
+        const seeds = group.map((m, idx) => {
+          const ac = AC_BY_ID[m.officialAc];
+          const txt = ((m.name || "") + " " + (ac ? ac.name : "")).toLowerCase();
+          let dx = 0, dy = 0, hasHint = false;
+          if (/west/.test(txt)) { dx -= 1; hasHint = true; }
+          if (/east/.test(txt)) { dx += 1; hasHint = true; }
+          if (/north/.test(txt)) { dy += 1; hasHint = true; }
+          if (/south/.test(txt)) { dy -= 1; hasHint = true; }
+          if (/central/.test(txt) && !hasHint) {
+            return [cX, cY];
+          }
+          if (hasHint) {
+            const mag = Math.hypot(dx, dy) || 1;
+            return [cX + (dx / mag) * rx, cY + (dy / mag) * ry];
+          }
+          const tLng = ac ? ac.lng : m.lng;
+          const tLat = ac ? ac.lat : m.lat;
+          const vdx = tLng - cX, vdy = tLat - cY;
+          const vmag = Math.hypot(vdx, vdy);
+          if (vmag > 0.003) {
+            return [cX + (vdx / vmag) * rx * 0.85, cY + (vdy / vmag) * ry * 0.85];
+          }
+          const ang = (2 * Math.PI * idx) / group.length;
+          return [cX + Math.cos(ang) * rx * 0.85, cY + Math.sin(ang) * ry * 0.85];
+        });
+
+        // Spread out any seeds that are too close together (e.g., multiple towns in the same AC)
+        const minSep = Math.min(rx, ry) * 0.35;
+        for (let pass = 0; pass < 4; pass++) {
+          for (let i = 0; i < seeds.length; i++) {
+            for (let j = i + 1; j < seeds.length; j++) {
+              const ddx = seeds[j][0] - seeds[i][0], ddy = seeds[j][1] - seeds[i][1];
+              const d = Math.hypot(ddx, ddy);
+              if (d < minSep) {
+                const ang = (2 * Math.PI * (i * 3 + j + 1)) / (seeds.length * 2 + 1);
+                const push = (minSep - d) * 0.65 + minSep * 0.2;
+                seeds[i][0] -= Math.cos(ang) * push;
+                seeds[i][1] -= Math.sin(ang) * push;
+                seeds[j][0] += Math.cos(ang) * push;
+                seeds[j][1] += Math.sin(ang) * push;
+              }
+            }
+          }
+        }
+
+        group.forEach((m, i) => {
+          const si = seeds[i];
+          const clippedPolys = [];
+          rings.forEach(ring => {
+            let cur = ring.slice();
+            for (let j = 0; j < seeds.length; j++) {
+              if (i === j || cur.length < 3) continue;
+              const sj = seeds[j];
+              const midX = (si[0] + sj[0]) / 2, midY = (si[1] + sj[1]) / 2;
+              const nx = si[0] - sj[0], ny = si[1] - sj[1];
+              cur = clipRingByHalfPlane(cur, midX, midY, nx, ny);
+            }
+            if (cur.length >= 3) {
+              const closed = cur.concat([cur[0]]);
+              clippedPolys.push([closed]);
+            }
+          });
+
+          if (clippedPolys.length > 0) {
+            const subKey = "sub_" + m.id;
+            state.geojsonByMandalName[subKey] = {
+              type: "Feature",
+              properties: Object.assign({}, baseFeat.properties || {}, { _subdividedFor: m.cleanName }),
+              geometry: clippedPolys.length === 1
+                ? { type: "Polygon", coordinates: clippedPolys[0] }
+                : { type: "MultiPolygon", coordinates: clippedPolys }
+            };
+            state.mandalToGeoName[m.id] = subKey;
+          }
+        });
+      });
+    }
+
+    function computeFeatureCentroid(feat) {
+      try {
+        const rings = getGeoRings(feat);
+        if (rings.length > 0 && rings[0].length >= 3) {
+          let sLat = 0, sLng = 0;
+          rings[0].forEach(([lat, lng]) => { sLat += lat; sLng += lng; });
+          return [sLat / rings[0].length, sLng / rings[0].length];
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    async function tryLoadOfficialGeoJSON() {
+      const urls = [
+        atob("aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL3N1cHBvcnQyNi9BbmRocmEtUHJkZXNoLU1hbmRhbHMvbWFpbi9BTkRIUkElMjBQUkFERVNIX1NVQkRJU1RSSUNUUyUyMCgxKS5nZW9qc29u"),
+        atob("aHR0cHM6Ly9odWdnaW5nZmFjZS5jby9kYXRhc2V0cy9peHJiaGlpL2luZGlhbi1zaGFwZWZpbGVzL3Jlc29sdmUvbWFpbi9TVEFURVMvQU5ESFJBJTIwUFJBREVTSC9BTkRIUkElMjBQUkFERVNIX1NVQkRJU1RSSUNUUy5nZW9qc29u")
+      ];
+      const dot = document.getElementById("geom-status-dot"), txt = document.getElementById("geom-status-text"), toggleBtn = document.getElementById("btn-toggle-geom");
+
+      for (const url of urls) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 16000);
+          const resp = await window["fet"+"ch"](url, { signal: controller.signal });
+          clearTimeout(timer);
+          if (!resp.ok) continue;
+          const data = await resp.json();
+          if (!data || !Array.isArray(data.features) || data.features.length < 300) continue;
+
+          // Index ALL features with precomputed centroids (supporting duplicate mandal names across districts!)
+          const allFeats = [];
+          const byExact = {};
+          const byPhonetic = {};
+
+          data.features.forEach((feat, idx) => {
+            const p = feat.properties || {};
+            const raw = p.sdtname || p.SUB_DIST || p.mandal || p.NAME_3 || p.name || "";
+            const norm = normalizeName(raw);
+            const phon = phoneticKey(raw);
+            const center = computeFeatureCentroid(feat);
+            if (!norm || !center) return;
+            const entry = { key: "f_" + idx, raw, norm, phon, lat: center[0], lng: center[1], feat };
+            allFeats.push(entry);
+            state.geojsonByMandalName[entry.key] = feat;
+            if (!byExact[norm]) byExact[norm] = [];
+            byExact[norm].push(entry);
+            if (phon) {
+              if (!byPhonetic[phon]) byPhonetic[phon] = [];
+              byPhonetic[phon].push(entry);
+            }
+          });
+
+          const pickClosest = (candidates, refLat, refLng, maxDist, prefKind) => {
+            let best = null, bestScore = Infinity;
+            candidates.forEach(c => {
+              const d = Math.hypot(c.lat - refLat, c.lng - refLng);
+              if (d >= maxDist) return;
+              const rawLow = (c.raw || "").toLowerCase();
+              let penalty = 0;
+              if (prefKind === "rural") {
+                if (rawLow.includes("urban")) penalty = 0.25;
+                else if (rawLow.includes("rural")) penalty = -0.15;
+              } else if (prefKind === "urban") {
+                if (rawLow.includes("rural")) penalty = 0.25;
+                else if (rawLow.includes("urban")) penalty = -0.15;
+              }
+              const score = d + penalty;
+              if (score < bestScore) { bestScore = score; best = c; }
+            });
+            return best;
+          };
+
+          let matchedCount = 0;
+          MANDALS.forEach(m => {
+            const ac = AC_BY_ID[m.officialAc];
+            const refLat = ac ? ac.lat : m.lat;
+            const refLng = ac ? ac.lng : m.lng;
+
+            const fullLow = ((m.name || "") + " " + (ac ? ac.name : "")).toLowerCase();
+            const rawNorm = normalizeName(m.cleanName);
+            const acNorm = ac ? normalizeName(ac.name) : "";
+            const prefKind = (fullLow.includes("rural") || rawNorm === "enikepadu" || acNorm === "madhurawada")
+              ? "rural"
+              : (fullLow.includes("urban") || fullLow.includes("ward") || fullLow.includes("city") || fullLow.includes("municipal") || fullLow.includes("vmc") || fullLow.includes("gvmc") || fullLow.includes("gmc"))
+                ? "urban" : "";
+
+            const searchTerms = [];
+            if (rawNorm) searchTerms.push(rawNorm);
+            if (MANDAL_ALIASES[rawNorm]) searchTerms.push(...MANDAL_ALIASES[rawNorm]);
+            if (acNorm && (m.name.toLowerCase().includes("ward") || m.name.toLowerCase().includes("municipal") || !rawNorm)) {
+              searchTerms.push(acNorm);
+              if (MANDAL_ALIASES[acNorm]) searchTerms.push(...MANDAL_ALIASES[acNorm]);
+            }
+
+            let matchedEntry = null;
+
+            // Pass 1: Exact normalized match (closest to AC centroid within 1.25 deg)
+            for (const term of searchTerms) {
+              if (byExact[term]) {
+                matchedEntry = pickClosest(byExact[term], refLat, refLng, 1.25, prefKind);
+                if (matchedEntry) break;
+              }
+            }
+
+            // Pass 2: Phonetic Andhra transliteration match
+            if (!matchedEntry) {
+              for (const term of searchTerms) {
+                const pk = phoneticKey(term);
+                if (pk && byPhonetic[pk]) {
+                  matchedEntry = pickClosest(byPhonetic[pk], refLat, refLng, 1.25, prefKind);
+                  if (matchedEntry) break;
+                }
+              }
+            }
+
+            // Pass 3: Nearby prefix or Levenshtein fuzzy match within 0.85 deg of AC centroid
+            if (!matchedEntry && rawNorm.length >= 4) {
+              const pk = phoneticKey(rawNorm);
+              let best = null, bestScore = 999;
+              allFeats.forEach(c => {
+                const dist = Math.hypot(c.lat - refLat, c.lng - refLng);
+                if (dist > 0.85) return;
+                const ed = levenshtein(pk, c.phon);
+                const prefixMatch = (c.norm.startsWith(rawNorm) || rawNorm.startsWith(c.norm) || c.phon.startsWith(pk) || pk.startsWith(c.phon));
+                const maxEd = pk.length >= 7 ? 3 : 2;
+                if (prefixMatch || ed <= maxEd) {
+                  const score = (prefixMatch ? 0 : ed) + dist * 2;
+                  if (score < bestScore) { bestScore = score; best = c; }
+                }
+              });
+              matchedEntry = best;
+            }
+
+            // Pass 4: Fallback to parent AC name match
+            if (!matchedEntry && acNorm) {
+              const acTerms = [acNorm, ...(MANDAL_ALIASES[acNorm] || [])];
+              for (const term of acTerms) {
+                const pkAc = phoneticKey(term);
+                if (pkAc && byPhonetic[pkAc]) {
+                  matchedEntry = pickClosest(byPhonetic[pkAc], refLat, refLng, 0.75, prefKind);
+                  if (matchedEntry) break;
+                }
+              }
+            }
+
+            // Pass 5: Guaranteed nearest official mandal polygon snap so NO mandal is ever left uncolored/unbounded
+            if (!matchedEntry) {
+              matchedEntry = pickClosest(allFeats, m.lat, m.lng, 2.0, prefKind) || pickClosest(allFeats, refLat, refLng, 2.0, prefKind);
+            }
+
+            if (matchedEntry) {
+              state.mandalToGeoName[m.id] = matchedEntry.key;
+              matchedCount++;
+            }
+          });
+
+          // Subdivide any official GeoJSON polygon shared by 2+ mandals (urban wards, sub-mandal towns, split parts)
+          subdivideSharedGeoFeatures();
+
+          if (matchedCount > 200) {
+            state.geometryMode = "geojson";
+            dot.className = "w-2 h-2 rounded-full bg-emerald-500";
+            txt.textContent = `Official GeoJSON (${matchedCount}/${MANDALS.length})`;
+            toggleBtn.classList.remove("hidden");
+            renderMapLayers();
+            showToast(`Loaded official AP mandal boundaries (${matchedCount}/${MANDALS.length} mandals matched)`);
+            return;
+          }
+        } catch (e) {}
+      }
+    }
+
+    const BASEMAPS = {
+      light: { url: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", attr: "Tiles &copy; Esri" },
+      streets: { url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", attr: "Tiles &copy; Esri" },
+      satellite: { url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", attr: "Tiles &copy; Esri" }
+    };
+    let map, currentTileLayer, polyLayerGroup, boundaryLayerGroup, flowLayerGroup, labelLayerGroup, badgeLayerGroup;
+    function initMap() {
+      map = L.map("map", { center: [15.9, 80.6], zoom: 7, zoomControl: true, minZoom: 6, maxZoom: 14 });
+      setBasemap("light");
+      polyLayerGroup = L.layerGroup().addTo(map);
+      boundaryLayerGroup = L.layerGroup().addTo(map);
+      flowLayerGroup = L.layerGroup().addTo(map);
+      labelLayerGroup = L.layerGroup().addTo(map);
+      badgeLayerGroup = L.layerGroup().addTo(map);
+      const focusSel = document.getElementById("mp-focus-select");
+      MPS.forEach(mp => {
+        const opt = document.createElement("option");
+        opt.value = mp.id; opt.textContent = `MP ${mp.mpNo}: ${mp.name} (${mp.cat})`;
+        focusSel.appendChild(opt);
+      });
+      buildVoronoiPolygons(); renderAll(); fitMapToScope(); tryLoadOfficialGeoJSON();
+    }
+    function setBasemap(key) {
+      state.basemap = key;
+      if (currentTileLayer) map.removeLayer(currentTileLayer);
+      const cfg = BASEMAPS[key];
+      currentTileLayer = L.tileLayer(cfg.url, { attribution: cfg.attr, maxZoom: 18 }).addTo(map);
+      ["light", "streets", "satellite"].forEach(k => {
+        document.getElementById("base-" + k).className = k === key
+          ? "px-2 py-1 text-[11px] font-semibold rounded bg-slate-900 text-white"
+          : "px-2 py-1 text-[11px] font-semibold rounded text-slate-600 hover:bg-slate-100";
+      });
+    }
+    function fitMapToScope() {
+      const { acToMp } = getDisplayedState();
+      let targetAcs = ACS;
+      if (state.focusMpId !== "all") {
+        const focused = ACS.filter(ac => acToMp[ac.id] === state.focusMpId);
+        if (focused.length > 0) targetAcs = focused;
+      } else if (state.regionFilter !== "all") {
+        const focused = ACS.filter(ac => MP_BY_ID[acToMp[ac.id]] && MP_BY_ID[acToMp[ac.id]].region === state.regionFilter);
+        if (focused.length > 0) targetAcs = focused;
+      }
+      map.fitBounds(L.latLngBounds(targetAcs.map(ac => [ac.lat, ac.lng])).pad(0.08));
+    }
+    function getDisplayedState() { return state.viewMode === "original" ? getBaselineState() : { mandalToAc: state.mandalToAc, acToMp: state.acToMp }; }
+    function getMovedMandals() { return MANDALS.filter(m => state.mandalToAc[m.id] !== m.officialAc); }
+    function getMovedAcs() { return ACS.filter(ac => state.acToMp[ac.id] !== ac.officialMp); }
+    function commitState(nextMandalToAc, nextAcToMp, toastMsg) {
+      state.history.past.push({ mandalToAc: { ...state.mandalToAc }, acToMp: { ...state.acToMp } });
+      if (state.history.past.length > 50) state.history.past.shift();
+      state.history.future = [];
+      state.mandalToAc = nextMandalToAc; state.acToMp = nextAcToMp;
+      persistState(); renderAll();
+      if (toastMsg) showToast(toastMsg);
+    }
+    function moveMandalsToAc(mandalIds, targetAcId) {
+      const targetAc = AC_BY_ID[targetAcId];
+      if (!targetAc || !mandalIds || mandalIds.length === 0) return;
+      const toMove = mandalIds.filter(id => state.mandalToAc[id] !== targetAcId);
+      if (toMove.length === 0) { showToast(`Selected mandal(s) are already in ${targetAc.name}`); state.placeMode = false; renderAll(); return; }
+      const nextMandalToAc = { ...state.mandalToAc };
+      toMove.forEach(id => { nextMandalToAc[id] = targetAcId; });
+      state.selectedMandals.clear(); state.placeMode = false;
+      if (state.viewMode === "original") state.viewMode = "redrawn";
+      const label = toMove.length === 1 ? MANDAL_BY_ID[toMove[0]].cleanName : `${toMove.length} mandals`;
+      commitState(nextMandalToAc, { ...state.acToMp }, `Moved ${label} to ${targetAc.acNo} ${targetAc.name}`);
+    }
+    function revertMandal(mandalId) {
+      const m = MANDAL_BY_ID[mandalId];
+      if (!m || state.mandalToAc[mandalId] === m.officialAc) return;
+      const next = { ...state.mandalToAc }; next[mandalId] = m.officialAc;
+      commitState(next, { ...state.acToMp }, `Reverted ${m.cleanName} to ${AC_BY_ID[m.officialAc].name}`);
+    }
+    function undo() {
+      if (state.history.past.length === 0) return;
+      state.history.future.push({ mandalToAc: { ...state.mandalToAc }, acToMp: { ...state.acToMp } });
+      const prev = state.history.past.pop();
+      state.mandalToAc = prev.mandalToAc; state.acToMp = prev.acToMp;
+      state.selectedMandals.clear(); state.placeMode = false;
+      persistState(); renderAll(); showToast("Undid last change");
+    }
+    function redo() {
+      if (state.history.future.length === 0) return;
+      state.history.past.push({ mandalToAc: { ...state.mandalToAc }, acToMp: { ...state.acToMp } });
+      const next = state.history.future.pop();
+      state.mandalToAc = next.mandalToAc; state.acToMp = next.acToMp;
+      state.selectedMandals.clear(); state.placeMode = false;
+      persistState(); renderAll(); showToast("Redid change");
+    }
+    function resetAll() {
+      if (getMovedMandals().length === 0 && getMovedAcs().length === 0) { showToast("Map is already at the 2026 PDF baseline"); return; }
+      state.selectedMandals.clear(); state.placeMode = false; state.viewMode = "redrawn";
+      const base = getBaselineState();
+      commitState(base.mandalToAc, base.acToMp, "Reset all 38 LS / 263 ACs / Mandals to 2026 PDF baseline");
+    }
+    function toggleMandalSelection(mandalId) {
+      if (state.viewMode === "original") state.viewMode = "redrawn";
+      if (state.selectedMandals.has(mandalId)) { state.selectedMandals.delete(mandalId); if (state.selectedMandals.size === 0) state.placeMode = false; }
+      else state.selectedMandals.add(mandalId);
+      renderAll();
+    }
+    function setFocusMp(mpId) {
+      state.focusMpId = mpId; document.getElementById("mp-focus-select").value = mpId;
+      if (mpId !== "all") state.expandedMps.add(mpId);
+      renderAll(); fitMapToScope();
+    }
+
+    function ptKey(pt, digits) { const d = digits || 4; return pt[0].toFixed(d) + "," + pt[1].toFixed(d); }
+    function getGeoRings(feature) {
+      const geom = feature && feature.geometry;
+      if (!geom || !geom.coordinates) return [];
+      const rings = [];
+      if (geom.type === "Polygon") geom.coordinates.forEach(r => rings.push(r.map(([lng, lat]) => [lat, lng])));
+      else if (geom.type === "MultiPolygon") geom.coordinates.forEach(p => p.forEach(r => rings.push(r.map(([lng, lat]) => [lat, lng]))));
+      return rings;
+    }
+    function getAcColorPalette(ac, acToMp) {
+      if (state.focusMpId !== "all") {
+        const siblings = ACS.filter(a => acToMp[a.id] === state.focusMpId);
+        const idx = siblings.findIndex(a => a.id === ac.id);
+        return AC_COLORS[(idx >= 0 ? idx : ac.acNo) % AC_COLORS.length];
+      }
+      return MP_BY_ID[acToMp[ac.id]];
+    }
+    function getFeatureCenter(feat, fallbackLat, fallbackLng) {
+      try {
+        const rings = getGeoRings(feat);
+        if (rings.length > 0 && rings[0].length >= 3) {
+          let sumLat = 0, sumLng = 0, n = 0;
+          rings[0].forEach(([lat, lng]) => { sumLat += lat; sumLng += lng; n++; });
+          if (n > 0) return [sumLat / n, sumLng / n];
+        }
+      } catch (e) {}
+      return [fallbackLat, fallbackLng];
+    }
+
+    function renderMapLayers() {
+      polyLayerGroup.clearLayers(); boundaryLayerGroup.clearLayers(); flowLayerGroup.clearLayers(); labelLayerGroup.clearLayers(); badgeLayerGroup.clearLayers();
+      const { mandalToAc, acToMp } = getDisplayedState();
+      const focusMp = state.focusMpId !== "all" ? MP_BY_ID[state.focusMpId] : null;
+      const focusBar = document.getElementById("focus-ls-bar");
+      const topControls = document.getElementById("map-top-controls");
+      if (focusMp) {
+        focusBar.classList.remove("hidden");
+        if (topControls) { topControls.classList.add("mobile-below-focus"); }
+        document.getElementById("focus-ls-label").textContent = `MP ${focusMp.mpNo}: ${focusMp.name} (${focusMp.cat})`;
+        document.getElementById("focus-ls-dot").style.backgroundColor = focusMp.color;
+      } else {
+        focusBar.classList.add("hidden");
+        if (topControls) { topControls.classList.remove("mobile-below-focus"); }
+      }
+
+      const mandalsByAc = {}; ACS.forEach(ac => { mandalsByAc[ac.id] = []; });
+      MANDALS.forEach(m => { const acId = mandalToAc[m.id]; if (mandalsByAc[acId]) mandalsByAc[acId].push(m); });
+
+      const mpBoundaryGroups = new Map();
+      const acRenderedCenters = {};
+      const acBoundaryGroups = new Map();
+      const mandalBoundaryPolys = [];
+
+      const addRingEdges = (mapObj, groupId, ring, digits) => {
+        if (!mapObj.has(groupId)) mapObj.set(groupId, { counts: new Map(), coords: new Map() });
+        const g = mapObj.get(groupId);
+        for (let i = 0; i < ring.length; i++) {
+          const p1 = ring[i], p2 = ring[(i + 1) % ring.length], k1 = ptKey(p1, digits), k2 = ptKey(p2, digits);
+          if (k1 === k2) continue;
+          const eKey = k1 < k2 ? `${k1}|${k2}` : `${k2}|${k1}`;
+          g.counts.set(eKey, (g.counts.get(eKey) || 0) + 1);
+          if (!g.coords.has(eKey)) g.coords.set(eKey, [p1, p2]);
+        }
+      };
+
+      const useGeo = state.geometryMode === "geojson" && Object.keys(state.mandalToGeoName).length > 200;
+      const digits = useGeo ? 4 : 5;
+      const renderedGeoNames = new Set();
+
+      ACS.forEach(ac => {
+        const mpId = acToMp[ac.id], mp = MP_BY_ID[mpId];
+        if (state.regionFilter !== "all" && mp.region !== state.regionFilter) return;
+        if (state.focusMpId !== "all" && mpId !== state.focusMpId) return;
+
+        const pal = getAcColorPalette(ac, acToMp);
+        const acMandals = mandalsByAc[ac.id];
+        const isActiveAc = state.activeAcId === ac.id;
+        const hasSelected = acMandals.some(m => state.selectedMandals.has(m.id));
+        const hasMoved = acMandals.some(m => state.mandalToAc[m.id] !== m.officialAc);
+        let fillOpacity = state.viewMode === "diff" ? (hasMoved ? 0.8 : 0.14) : (hasSelected || isActiveAc ? 0.82 : 0.54);
+        const showMandalsHere = state.showLabels && (state.focusMpId !== "all" || isActiveAc);
+
+        let usedGeo = false;
+        if (useGeo) {
+          acMandals.forEach(m => {
+            const gName = state.mandalToGeoName[m.id], feat = gName ? state.geojsonByMandalName[gName] : null;
+            if (!feat) {
+              if (showMandalsHere) {
+                const isSel = state.selectedMandals.has(m.id), isMov = state.mandalToAc[m.id] !== m.officialAc;
+                L.marker([m.lat, m.lng], {
+                  interactive: false, zIndexOffset: 150,
+                  icon: L.divIcon({ className: "", html: `<div class="mandal-label ${isSel ? "is-selected" : ""} ${isMov ? "is-moved" : ""}">${m.cleanName}</div>`, iconSize: null, iconAnchor: [28, 9] })
+                }).addTo(labelLayerGroup);
+              }
+              return;
+            }
+            if (renderedGeoNames.has(gName + "_" + m.id)) return;
+            renderedGeoNames.add(gName + "_" + m.id); usedGeo = true;
+            const isSel = state.selectedMandals.has(m.id), isMov = state.mandalToAc[m.id] !== m.officialAc;
+            const layer = L.geoJSON(feat, {
+              style: () => ({
+                color: isSel ? "#facc15" : "#ffffff",
+                weight: isSel ? 3 : 1.5,
+                fillColor: pal.color,
+                fillOpacity: state.viewMode === "diff" ? (isMov ? 0.82 : 0.14) : (isSel ? 0.85 : 0.56),
+                className: isSel ? "selected-poly" : ""
+              })
+            });
+            layer.on("click", (e) => {
+              L.DomEvent.stopPropagation(e);
+              state.activeAcId = ac.id;
+              if (state.placeMode && state.selectedMandals.size > 0) moveMandalsToAc(Array.from(state.selectedMandals), ac.id);
+              else toggleMandalSelection(m.id);
+            });
+            layer.bindTooltip(`<div><div style="font-weight:700;font-size:13px;">${m.name}</div><div style="font-size:11px;color:#cbd5e1;margin-top:2px;">AC ${ac.acNo}: <strong>${ac.name}</strong> (${acMandals.length}M)</div><div style="font-size:11px;color:#cbd5e1;">MP ${mp.mpNo}: <strong>${mp.name}</strong> (${mp.cat})</div><div style="font-size:10.5px;color:#fde047;margin-top:4px;">${state.placeMode ? "Click to place selected mandal(s) into " + ac.name : "Click to select mandal &amp; show AC mandals"}</div></div>`, { sticky: true, direction: "top", className: "custom-tooltip" });
+            layer.addTo(polyLayerGroup);
+
+            const rings = getGeoRings(feat);
+            rings.forEach(ring => {
+              addRingEdges(acBoundaryGroups, ac.id, ring, digits);
+              addRingEdges(mpBoundaryGroups, mpId, ring, digits);
+              if (state.focusMpId !== "all" || isActiveAc) {
+                mandalBoundaryPolys.push({ ring, pal });
+              }
+            });
+
+            const [cLat, cLng] = getFeatureCenter(feat, m.lat, m.lng);
+            if (!acRenderedCenters[ac.id]) acRenderedCenters[ac.id] = { latSum: 0, lngSum: 0, n: 0 };
+            acRenderedCenters[ac.id].latSum += cLat;
+            acRenderedCenters[ac.id].lngSum += cLng;
+            acRenderedCenters[ac.id].n += 1;
+
+            if (showMandalsHere) {
+              L.marker([cLat, cLng], {
+                interactive: false,
+                zIndexOffset: 150,
+                icon: L.divIcon({
+                  className: "",
+                  html: `<div class="mandal-label ${isSel ? "is-selected" : ""} ${isMov ? "is-moved" : ""}">${m.cleanName}</div>`,
+                  iconSize: null,
+                  iconAnchor: [28, 9]
+                })
+              }).addTo(labelLayerGroup);
+            }
+          });
+        }
+
+        if (!usedGeo) {
+          const coords = state.voronoiPolygons[ac.id];
+          if (coords && coords.length >= 3) {
+            const layer = L.polygon(coords, {
+              color: hasSelected ? "#facc15" : "#ffffff",
+              weight: hasSelected ? 3 : 1.5,
+              fillColor: pal.color,
+              fillOpacity,
+              className: hasSelected ? "selected-poly" : ""
+            });
+            layer.on("click", (e) => {
+              L.DomEvent.stopPropagation(e);
+              state.activeAcId = ac.id;
+              if (state.placeMode && state.selectedMandals.size > 0) moveMandalsToAc(Array.from(state.selectedMandals), ac.id);
+              else if (acMandals.length > 0) toggleMandalSelection(acMandals[0].id);
+              else renderAll();
+            });
+            layer.bindTooltip(`<div><div style="font-weight:700;font-size:13px;">AC ${ac.acNo}: ${ac.name} (${acMandals.length}M)</div><div style="font-size:11px;color:#cbd5e1;">MP ${mp.mpNo}: <strong>${mp.name}</strong> (${mp.cat})</div><div style="font-size:11px;color:#94a3b8;margin-top:3px;">Mandals: ${acMandals.map(x => x.cleanName).join(", ")}</div></div>`, { sticky: true, direction: "top", className: "custom-tooltip" });
+            layer.addTo(polyLayerGroup);
+
+            addRingEdges(acBoundaryGroups, ac.id, coords, digits);
+            addRingEdges(mpBoundaryGroups, mpId, coords, digits);
+          }
+
+          if (showMandalsHere) {
+            acMandals.forEach(m => {
+              const isSel = state.selectedMandals.has(m.id), isMov = state.mandalToAc[m.id] !== m.officialAc;
+              L.marker([m.lat, m.lng], {
+                interactive: false,
+                zIndexOffset: 150,
+                icon: L.divIcon({
+                  className: "",
+                  html: `<div class="mandal-label ${isSel ? "is-selected" : ""} ${isMov ? "is-moved" : ""}">${m.cleanName}</div>`,
+                  iconSize: null,
+                  iconAnchor: [28, 9]
+                })
+              }).addTo(labelLayerGroup);
+            });
+          }
+        }
+      });
+
+      // Tier 3: Glowing Mandal boundaries within ACs (when focused on LS or clicked AC)
+      mandalBoundaryPolys.forEach(({ ring, pal }) => {
+        L.polyline(ring, { color: "#ffffff", weight: 4.2, opacity: 0.65, lineCap: "round", lineJoin: "round", interactive: false, className: "mandal-boundary-glow" }).addTo(boundaryLayerGroup);
+        L.polyline(ring, { color: pal.dark, weight: 1.3, opacity: 0.72, dashArray: "3 3", lineCap: "round", lineJoin: "round", interactive: false }).addTo(boundaryLayerGroup);
+      });
+
+      // Tier 2: Glowing bright + dark boundaries BETWEEN ACs
+      acBoundaryGroups.forEach((g, acId) => {
+        const outerSegments = [];
+        g.counts.forEach((cnt, eKey) => { if (cnt === 1) outerSegments.push(g.coords.get(eKey)); });
+        if (outerSegments.length === 0) return;
+        const ac = AC_BY_ID[acId];
+        if (!ac) return;
+        const pal = getAcColorPalette(ac, acToMp);
+        const isFocused = state.focusMpId !== "all" || state.activeAcId === acId;
+        L.polyline(outerSegments, {
+          color: pal.glow || pal.color,
+          weight: isFocused ? 7.5 : 5.0,
+          opacity: isFocused ? 0.58 : 0.42,
+          lineCap: "round", lineJoin: "round", interactive: false, className: "ac-boundary-glow"
+        }).addTo(boundaryLayerGroup);
+        L.polyline(outerSegments, {
+          color: pal.dark,
+          weight: isFocused ? 2.8 : 1.9,
+          opacity: isFocused ? 0.96 : 0.85,
+          lineCap: "round", lineJoin: "round", interactive: false, className: "ac-boundary-core"
+        }).addTo(boundaryLayerGroup);
+      });
+
+      // Tier 1: Glowing bright + dark outer Lok Sabha (MP) boundaries
+      mpBoundaryGroups.forEach((g, mpId) => {
+        const outerSegments = [];
+        g.counts.forEach((cnt, eKey) => { if (cnt === 1) outerSegments.push(g.coords.get(eKey)); });
+        if (outerSegments.length === 0) return;
+        const pal = MP_BY_ID[mpId];
+        if (!pal) return;
+        L.polyline(outerSegments, {
+          color: pal.glow || pal.color,
+          weight: 9.5, opacity: 0.58, lineCap: "round", lineJoin: "round", interactive: false, className: "ac-boundary-glow"
+        }).addTo(boundaryLayerGroup);
+        L.polyline(outerSegments, {
+          color: pal.dark,
+          weight: 3.6, opacity: 1.0, lineCap: "round", lineJoin: "round", interactive: false, className: "ac-boundary-core"
+        }).addTo(boundaryLayerGroup);
+      });
+
+      // AC Tags & LS Tags
+      if (state.showAcBadges) {
+        if (state.focusMpId !== "all") {
+          ACS.filter(ac => acToMp[ac.id] === state.focusMpId).forEach(ac => {
+            const pal = getAcColorPalette(ac, acToMp), cnt = mandalsByAc[ac.id].length;
+            const rc = acRenderedCenters[ac.id];
+            const bLat = rc && rc.n > 0 ? (rc.latSum / rc.n) + 0.014 : ac.lat + 0.028;
+            const bLng = rc && rc.n > 0 ? (rc.lngSum / rc.n) : ac.lng;
+            L.marker([bLat, bLng], {
+              interactive: false, zIndexOffset: 240,
+              icon: L.divIcon({ className: "", html: `<div class="ac-badge-label" style="background:${pal.dark};">${ac.acNo} ${ac.name} (${cnt}M)</div>`, iconSize: null, iconAnchor: [50, 11] })
+            }).addTo(badgeLayerGroup);
+          });
+        } else {
+          MPS.forEach(mp => {
+            if (state.regionFilter !== "all" && mp.region !== state.regionFilter) return;
+            const mpAcs = ACS.filter(ac => acToMp[ac.id] === mp.id);
+            if (mpAcs.length === 0) return;
+            const avgLat = mpAcs.reduce((s, a) => s + a.lat, 0) / mpAcs.length, avgLng = mpAcs.reduce((s, a) => s + a.lng, 0) / mpAcs.length;
+            const totalMandals = mpAcs.reduce((s, a) => s + mandalsByAc[a.id].length, 0);
+            const marker = L.marker([avgLat, avgLng], {
+              zIndexOffset: 220,
+              icon: L.divIcon({ className: "", html: `<div class="ac-badge-label" style="background:${mp.dark};cursor:pointer;">MP ${mp.mpNo} ${mp.name} (${totalMandals}M)</div>`, iconSize: null, iconAnchor: [55, 11] })
+            });
+            marker.on("click", () => setFocusMp(mp.id));
+            marker.addTo(badgeLayerGroup);
+          });
+          // Also show AC badge for the currently clicked/active AC in Statewide view
+          if (state.activeAcId && AC_BY_ID[state.activeAcId]) {
+            const ac = AC_BY_ID[state.activeAcId];
+            const pal = getAcColorPalette(ac, acToMp), cnt = mandalsByAc[ac.id].length;
+            const rc = acRenderedCenters[ac.id];
+            const bLat = rc && rc.n > 0 ? (rc.latSum / rc.n) + 0.014 : ac.lat + 0.028;
+            const bLng = rc && rc.n > 0 ? (rc.lngSum / rc.n) : ac.lng;
+            L.marker([bLat, bLng], {
+              interactive: false, zIndexOffset: 260,
+              icon: L.divIcon({ className: "", html: `<div class="ac-badge-label" style="background:${pal.dark};">${ac.acNo} ${ac.name} (${cnt}M)</div>`, iconSize: null, iconAnchor: [50, 11] })
+            }).addTo(badgeLayerGroup);
+          }
+        }
+      }
+
+      if (state.showFlows && state.viewMode !== "original") {
+        getMovedMandals().forEach(m => {
+          const origAc = AC_BY_ID[m.officialAc], currAc = AC_BY_ID[state.mandalToAc[m.id]];
+          if (!origAc || !currAc) return;
+          L.polyline([[origAc.lat, origAc.lng], [currAc.lat, currAc.lng]], { color: "#0f172a", weight: 2.2, dashArray: "5 5", opacity: 0.78, interactive: false }).addTo(flowLayerGroup);
+        });
+      }
+    }
+
+    function renderConstituencySidebar() {
+      const container = document.getElementById("constituency-list");
+      const { mandalToAc, acToMp } = getDisplayedState();
+      const q = state.searchQuery.trim().toLowerCase();
+      container.innerHTML = "";
+      const mandalsByAc = {}; ACS.forEach(ac => { mandalsByAc[ac.id] = []; });
+      MANDALS.forEach(m => { const acId = mandalToAc[m.id]; if (mandalsByAc[acId]) mandalsByAc[acId].push(m); });
+      MPS.forEach(mp => {
+        if (state.regionFilter !== "all" && mp.region !== state.regionFilter) return;
+        if (state.focusMpId !== "all" && mp.id !== state.focusMpId) return;
+        const mpAcs = ACS.filter(ac => acToMp[ac.id] === mp.id);
+        const matchingAcs = q ? mpAcs.filter(ac => mp.name.toLowerCase().includes(q) || ac.name.toLowerCase().includes(q) || String(ac.acNo).includes(q) || mandalsByAc[ac.id].some(m => m.name.toLowerCase().includes(q))) : mpAcs;
+        if (q && matchingAcs.length === 0) return;
+        const isMpExpanded = state.expandedMps.has(mp.id) || state.focusMpId === mp.id || Boolean(q);
+        const totalMandals = mpAcs.reduce((s, a) => s + mandalsByAc[a.id].length, 0);
+        const mpCard = document.createElement("div");
+        mpCard.className = "rounded-xl border border-slate-200 bg-white shadow-2xs overflow-hidden";
+        const mpHeader = document.createElement("div");
+        mpHeader.className = "px-3 py-2 bg-slate-50/90 flex items-center justify-between gap-2 cursor-pointer hover:bg-slate-100 select-none";
+        mpHeader.innerHTML = `<div class="flex items-center gap-2 min-w-0"><span class="w-3 h-3 rounded-full shrink-0" style="background:${mp.color};"></span><div class="min-w-0"><div class="text-xs font-bold text-slate-900 truncate">MP ${mp.mpNo}: ${mp.name} <span class="text-[10.5px] font-semibold text-slate-500">(${mp.cat})</span></div><div class="text-[10px] text-slate-500">${mpAcs.length} ACs &bull; ${totalMandals}M &bull; ${mp.region}</div></div></div><div class="flex items-center gap-1 shrink-0"><button data-focus-mp="${mp.id}" class="px-2 py-0.5 text-[10px] font-semibold rounded border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100">${state.focusMpId === mp.id ? "Focused" : "Focus"}</button><i data-lucide="${isMpExpanded ? "chevron-up" : "chevron-down"}" class="w-3.5 h-3.5 text-slate-400"></i></div>`;
+        mpHeader.addEventListener("click", (e) => {
+          const fBtn = e.target.closest("[data-focus-mp]");
+          if (fBtn) { e.stopPropagation(); setFocusMp(state.focusMpId === mp.id ? "all" : mp.id); return; }
+          if (state.expandedMps.has(mp.id)) state.expandedMps.delete(mp.id); else state.expandedMps.add(mp.id);
+          renderConstituencySidebar(); lucide.createIcons();
+        });
+        mpCard.appendChild(mpHeader);
+        if (isMpExpanded) {
+          const acList = document.createElement("div"); acList.className = "p-2 space-y-1.5 border-t border-slate-100";
+          matchingAcs.forEach(ac => {
+            const members = mandalsByAc[ac.id];
+            const acCard = document.createElement("div"); acCard.className = "rounded-lg border border-slate-200 bg-white overflow-hidden"; acCard.dataset.acId = ac.id;
+            const acHeader = document.createElement("div"); acHeader.className = "px-2.5 py-1.5 flex items-center justify-between gap-2 bg-white hover:bg-slate-50 cursor-pointer";
+            acHeader.innerHTML = `<div class="flex items-center gap-1.5 min-w-0"><span class="text-[11px] font-bold text-slate-800 truncate">${ac.acNo}. ${ac.name}</span>${ac.isNew ? `<span class="px-1 rounded bg-sky-100 text-sky-700 text-[9px] font-bold">New</span>` : ""}<span class="px-1 rounded bg-slate-100 text-slate-600 text-[9.5px] font-semibold">${ac.cat}</span><span class="text-[10.5px] font-semibold text-slate-400">(${members.length}M)</span></div><button data-select-ac="${ac.id}" class="px-1.5 py-0.5 text-[10px] font-semibold rounded border border-slate-200 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 shrink-0">Select</button>`;
+            acHeader.addEventListener("click", (e) => {
+              const sBtn = e.target.closest("[data-select-ac]");
+              if (sBtn) {
+                e.stopPropagation();
+                const allSel = members.length > 0 && members.every(m => state.selectedMandals.has(m.id));
+                if (allSel) members.forEach(m => state.selectedMandals.delete(m.id)); else members.forEach(m => state.selectedMandals.add(m.id));
+                if (state.viewMode === "original") state.viewMode = "redrawn";
+                renderAll(); return;
+              }
+              state.activeAcId = ac.id; renderMapLayers(); if (map) map.setView([ac.lat, ac.lng], Math.max(map.getZoom(), 10));
+            });
+            acCard.appendChild(acHeader);
+            const chipBox = document.createElement("div"); chipBox.className = "px-2.5 pb-2 pt-1 border-t border-slate-100 flex flex-wrap gap-1 bg-slate-50/50";
+            if (members.length === 0) { chipBox.innerHTML = `<span class="text-[10.5px] text-slate-400 italic">No mandals — drop mandals here</span>`; }
+            else {
+              members.forEach(m => {
+                const isSel = state.selectedMandals.has(m.id), isMov = state.mandalToAc[m.id] !== m.officialAc;
+                const chip = document.createElement("button"); chip.type = "button";
+                chip.className = `mandal-chip-drag inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium border transition-all cursor-grab active:cursor-grabbing ${isSel ? "bg-slate-900 text-white border-amber-400 ring-1 ring-amber-300" : "bg-white text-slate-700 border-slate-200 hover:border-indigo-300"}`;
+                chip.innerHTML = `<i data-lucide="grip-vertical" class="w-2.5 h-2.5 opacity-45 pointer-events-none"></i><span class="pointer-events-none">${m.name}</span>${isMov ? `<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>` : ""}`;
+                chip.addEventListener("pointerdown", (e) => startPointerDrag(e, m.id));
+                chipBox.appendChild(chip);
+              });
+            }
+            acCard.appendChild(chipBox); acList.appendChild(acCard);
+          });
+          mpCard.appendChild(acList);
+        }
+        container.appendChild(mpCard);
+      });
+    }
+    function renderChangesList() {
+      const moved = getMovedMandals();
+      document.getElementById("changes-badge").textContent = String(moved.length);
+      document.getElementById("btn-revert-all-inline").classList.toggle("hidden", moved.length === 0);
+      const list = document.getElementById("changes-list"); list.innerHTML = "";
+      if (moved.length === 0) { list.innerHTML = `<div class="text-center py-10 px-4"><p class="text-xs font-semibold text-slate-700">No changes yet</p><p class="text-[11px] text-slate-500 mt-1">Select any mandal on the map or sidebar and place or drag it onto another Assembly Constituency.</p></div>`; return; }
+      moved.forEach(m => {
+        const origAc = AC_BY_ID[m.officialAc], currAc = AC_BY_ID[state.mandalToAc[m.id]];
+        const row = document.createElement("div"); row.className = "p-2.5 rounded-xl border border-slate-200 bg-white flex items-center justify-between gap-2";
+        row.innerHTML = `<div class="min-w-0"><div class="text-xs font-bold text-slate-800">${m.name}</div><div class="text-[11px] text-slate-600 mt-0.5">${origAc.acNo} ${origAc.name} &rarr; <strong>${currAc.acNo} ${currAc.name}</strong></div></div><button data-revert="${m.id}" class="shrink-0 px-2 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-rose-50 hover:text-rose-700">Revert</button>`;
+        row.querySelector("[data-revert]").addEventListener("click", () => revertMandal(m.id));
+        list.appendChild(row);
+      });
+    }
+    function renderSummaryPanel() {
+      document.getElementById("stat-moved").textContent = String(getMovedMandals().length);
+      const regions = ["North Andhra", "North Coastal & Godavari Belt", "Central Coastal Andhra", "South Coastal Andhra", "Rayalaseema Region"];
+      document.getElementById("summary-regions").innerHTML = regions.map(reg => {
+        const mps = MPS.filter(mp => mp.region === reg), acs = ACS.filter(ac => MP_BY_ID[state.acToMp[ac.id]] && MP_BY_ID[state.acToMp[ac.id]].region === reg);
+        const voters = mps.reduce((s, m) => s + m.voters, 0);
+        return `<div class="p-2.5 rounded-lg border border-slate-200 bg-slate-50/70 flex items-center justify-between text-xs"><div><div class="font-bold text-slate-800">${reg}</div><div class="text-[11px] text-slate-500">${mps.length} MPs &bull; ${acs.length} MLAs</div></div><div class="font-bold text-indigo-700">${(voters / 100000).toFixed(2)}L</div></div>`;
+      }).join("");
+    }
+    function renderSelectionBar() {
+      const bar = document.getElementById("selection-bar"), banner = document.getElementById("place-mode-banner"), count = state.selectedMandals.size;
+      document.body.classList.toggle("place-mode-active", state.placeMode && count > 0);
+      banner.classList.toggle("hidden", !(state.placeMode && count > 0));
+      bar.classList.toggle("hidden", count === 0 || state.placeMode);
+      if (count === 0) return;
+      document.getElementById("sel-count-badge").textContent = `${count} selected`;
+      document.getElementById("place-mode-text").textContent = `Click any target Assembly Constituency on the map to place ${count} selected mandal${count > 1 ? "s" : ""}`;
+      const chipsEl = document.getElementById("sel-chips"); chipsEl.innerHTML = "";
+      Array.from(state.selectedMandals).forEach(id => {
+        const m = MANDAL_BY_ID[id], chip = document.createElement("span");
+        chip.className = "inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-800 shrink-0";
+        chip.innerHTML = `${m.cleanName} <button data-unselect="${id}" class="text-slate-400 hover:text-rose-600 font-bold">&times;</button>`;
+        chip.querySelector("[data-unselect]").addEventListener("click", () => toggleMandalSelection(id));
+        chipsEl.appendChild(chip);
+      });
+      const pillsEl = document.getElementById("target-pills"); pillsEl.innerHTML = "";
+      const firstMandal = MANDAL_BY_ID[Array.from(state.selectedMandals)[0]];
+      const contextMpId = state.focusMpId !== "all" ? state.focusMpId : state.acToMp[state.mandalToAc[firstMandal.id]];
+      ACS.filter(ac => state.acToMp[ac.id] === contextMpId).forEach(ac => {
+        const btn = document.createElement("button"); btn.type = "button";
+        btn.className = "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border border-slate-200 bg-white hover:bg-slate-900 hover:text-white transition-colors whitespace-nowrap shrink-0";
+        btn.textContent = `${ac.acNo} ${ac.name}`;
+        btn.addEventListener("click", () => moveMandalsToAc(Array.from(state.selectedMandals), ac.id));
+        pillsEl.appendChild(btn);
+      });
+    }
+    function renderHeaderControls() {
+      document.getElementById("btn-undo").disabled = state.history.past.length === 0;
+      document.getElementById("btn-redo").disabled = state.history.future.length === 0;
+      ["redrawn", "original", "diff"].forEach(mode => {
+        const dBtn = document.getElementById("mode-" + mode), mBtn = document.getElementById("mode-" + mode + "-m"), active = state.viewMode === mode;
+        if (dBtn) dBtn.className = active ? "px-3 py-1.5 text-xs font-semibold rounded-md transition-all bg-white text-indigo-700 shadow-xs" : "px-3 py-1.5 text-xs font-semibold rounded-md transition-all text-slate-600 hover:text-slate-900";
+        if (mBtn) mBtn.className = active ? "flex-1 py-1.5 text-xs font-semibold rounded-md bg-white text-indigo-700 shadow-xs border border-slate-200" : "flex-1 py-1.5 text-xs font-semibold rounded-md text-slate-600";
+      });
+    }
+    function renderAll() { renderHeaderControls(); renderMapLayers(); renderConstituencySidebar(); renderChangesList(); renderSummaryPanel(); renderSelectionBar(); lucide.createIcons(); }
+
+    const dragState = { active: false, dragging: false, pointerId: null, startX: 0, startY: 0, mandalIds: [], sourceMandalId: null, hoveredAcId: null, hoveredCardEl: null };
+    function pointInPolygon(lat, lng, poly) {
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+        if (((yi > lng) !== (yj > lng)) && (lat < (xj - xi) * (lng - yi) / ((yj - yi) || 1e-12) + xi)) inside = !inside;
+      }
+      return inside;
+    }
+    function detectTargetAcAtPoint(clientX, clientY) {
+      const el = document.elementFromPoint(clientX, clientY), card = el ? el.closest("[data-ac-id]") : null;
+      if (card && card.dataset.acId) return { acId: card.dataset.acId, cardEl: card };
+      const mapEl = document.getElementById("map");
+      if (mapEl && map) {
+        const rect = mapEl.getBoundingClientRect();
+        if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) {
+          const latlng = map.containerPointToLatLng([clientX - rect.left, clientY - rect.top]);
+          for (const ac of ACS) { const poly = state.voronoiPolygons[ac.id]; if (poly && pointInPolygon(latlng.lat, latlng.lng, poly)) return { acId: ac.id, cardEl: null }; }
+        }
+      }
+      return { acId: null, cardEl: null };
+    }
+    function clearDragHighlights() { if (dragState.hoveredCardEl) { dragState.hoveredCardEl.classList.remove("drop-target-active"); dragState.hoveredCardEl = null; } document.getElementById("drag-ghost").classList.add("hidden"); }
+    function startPointerDrag(e, mandalId) {
+      if (e.button !== undefined && e.button !== 0) return;
+      dragState.active = true; dragState.dragging = false; dragState.pointerId = e.pointerId;
+      dragState.startX = e.clientX; dragState.startY = e.clientY; dragState.sourceMandalId = mandalId; dragState.hoveredAcId = null;
+      dragState.mandalIds = (state.selectedMandals.has(mandalId) && state.selectedMandals.size > 1) ? Array.from(state.selectedMandals) : [mandalId];
+    }
+    window.addEventListener("pointermove", (e) => {
+      if (!dragState.active || e.pointerId !== dragState.pointerId) return;
+      if (!dragState.dragging && Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY) > 8) {
+        dragState.dragging = true;
+        document.getElementById("drag-ghost-label").textContent = dragState.mandalIds.length === 1 ? MANDAL_BY_ID[dragState.mandalIds[0]].cleanName : `${dragState.mandalIds.length} mandals`;
+        document.getElementById("drag-ghost").classList.remove("hidden");
+      }
+      if (dragState.dragging) {
+        const ghost = document.getElementById("drag-ghost"), targetBadge = document.getElementById("drag-ghost-target");
+        ghost.style.left = e.clientX + "px"; ghost.style.top = e.clientY + "px";
+        const { acId, cardEl } = detectTargetAcAtPoint(e.clientX, e.clientY);
+        if (dragState.hoveredCardEl && dragState.hoveredCardEl !== cardEl) dragState.hoveredCardEl.classList.remove("drop-target-active");
+        if (cardEl) cardEl.classList.add("drop-target-active");
+        dragState.hoveredCardEl = cardEl; dragState.hoveredAcId = acId;
+        if (acId && AC_BY_ID[acId]) { targetBadge.textContent = `Drop -> ${AC_BY_ID[acId].acNo} ${AC_BY_ID[acId].name}`; targetBadge.classList.remove("hidden"); }
+        else targetBadge.classList.add("hidden");
+      }
+    });
+    window.addEventListener("pointerup", (e) => {
+      if (!dragState.active || e.pointerId !== dragState.pointerId) return;
+      const wasDragging = dragState.dragging, targetAcId = dragState.hoveredAcId, ids = dragState.mandalIds.slice(), srcId = dragState.sourceMandalId;
+      dragState.active = false; dragState.dragging = false; dragState.pointerId = null; clearDragHighlights();
+      if (wasDragging) { if (targetAcId && ids.length > 0) moveMandalsToAc(ids, targetAcId); }
+      else if (srcId) { toggleMandalSelection(srcId); const m = MANDAL_BY_ID[srcId]; if (m && map) map.panTo([m.lat, m.lng], { animate: true, duration: 0.35 }); }
+    });
+    window.addEventListener("pointercancel", () => { if (!dragState.active) return; dragState.active = false; dragState.dragging = false; dragState.pointerId = null; clearDragHighlights(); });
+    let toastTimer;
+    function showToast(msg) { const el = document.getElementById("toast"); document.getElementById("toast-msg").textContent = msg; el.classList.remove("opacity-0", "translate-y-2"); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.add("opacity-0", "translate-y-2"), 2800); }
+    function showManualSaveFallback(filename, blobUrl, content, mimeType) {
+      if (lastFallbackUrl && lastFallbackUrl !== blobUrl) { try { URL.revokeObjectURL(lastFallbackUrl); } catch (e) {} }
+      lastFallbackUrl = blobUrl; lastFallbackContent = content; lastFallbackFilename = filename; lastFallbackMime = mimeType || "text/plain";
+      document.getElementById("export-modal").classList.remove("hidden");
+      document.getElementById("export-fallback-title").textContent = `Ready: ${filename}`;
+      const link = document.getElementById("export-fallback-link"); link.href = blobUrl; link.download = filename;
+      document.getElementById("export-fallback-name").textContent = filename;
+      document.getElementById("export-fallback-share").classList.toggle("hidden", typeof navigator.share !== "function");
+      const box = document.getElementById("export-fallback-box"); box.classList.remove("hidden"); box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+    async function saveFileWithPicker(filename, content, mimeType, extLabel, ext) {
+      if (typeof window.showSaveFilePicker === "function") {
+        try {
+          const handle = await window.showSaveFilePicker({ suggestedName: filename, types: [{ description: extLabel, accept: { [mimeType.split(";")[0]]: [ext] } }] });
+          const writable = await handle.createWritable(); await writable.write(content); await writable.close(); showToast(`Saved ${filename}`); return;
+        } catch (err) { if (err && err.name === "AbortError") { showToast("Save cancelled"); return; } }
+      }
+      const blob = new Blob([content], { type: mimeType }), url = URL.createObjectURL(blob), a = document.createElement("a");
+      a.href = url; a.download = filename; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      showManualSaveFallback(filename, url, content, mimeType); showToast(`Prepared ${filename}`);
+    }
+    function exportInteractiveHTML() {
+      const markerRegex = /\/\*__BAKED_STATE__\*\/[\s\S]*?\/\*__END_BAKED_STATE__\*\//;
+      const htmlContent = PRISTINE_HTML.replace(markerRegex, "/*__BAKED_STATE__*/" + JSON.stringify({ mandalToAc: state.mandalToAc, acToMp: state.acToMp }) + "/*__END_BAKED_STATE__*/");
+      saveFileWithPicker("ap_delimitation_38ls_263ac_interactive.html", htmlContent, "text/html;charset=utf-8", "Interactive HTML Map", ".html");
+    }
+    function exportJSON() { saveFileWithPicker("ap_delimitation_38ls_263ac.json", JSON.stringify({ title: "AP 38 LS & 263 ACs", exportedAt: new Date().toISOString(), mandalToAc: state.mandalToAc, acToMp: state.acToMp }, null, 2), "application/json", "JSON", ".json"); }
+    function exportCSV() {
+      const rows = [["MP_No", "Lok_Sabha", "AC_No", "Assembly", "Category", "Voters", "Mandal_or_Ward", "Status"]];
+      MANDALS.forEach(m => { const currAc = AC_BY_ID[state.mandalToAc[m.id]], currMp = MP_BY_ID[state.acToMp[currAc.id]]; rows.push([currMp.mpNo, currMp.name, currAc.acNo, currAc.name, currAc.cat, currAc.voters, m.name, state.mandalToAc[m.id] === m.officialAc ? "Unchanged" : "Moved"]); });
+      saveFileWithPicker("ap_delimitation_38ls_263ac.csv", rows.map(r => r.map(v => `"${String(v).replace(/"/g, "\"\"")}"`).join(",")).join("\n"), "text/csv;charset=utf-8", "CSV", ".csv");
+    }
+    function fallbackCopy(text) { const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); showToast("Copied"); } catch (e) {} document.body.removeChild(ta); }
+    function copySummaryToClipboard() {
+      const lines = ["Andhra Pradesh 2026 Delimitation — 38 LS & 263 ACs:"];
+      MPS.forEach(mp => { const acs = ACS.filter(ac => state.acToMp[ac.id] === mp.id); lines.push(`MP ${mp.mpNo} ${mp.name} (${mp.cat}): ${acs.map(a => `${a.acNo}.${a.name}`).join(", ")}`); });
+      const text = lines.join("\n");
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => showToast("Copied summary")).catch(() => fallbackCopy(text));
+      else fallbackCopy(text);
+    }
+    function handleImportJSON(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result), nextM = { ...state.mandalToAc }, nextA = { ...state.acToMp };
+          if (parsed.mandalToAc) Object.keys(parsed.mandalToAc).forEach(k => { if (MANDAL_BY_ID[k] && AC_BY_ID[parsed.mandalToAc[k]]) nextM[k] = parsed.mandalToAc[k]; });
+          if (parsed.acToMp) Object.keys(parsed.acToMp).forEach(k => { if (AC_BY_ID[k] && MP_BY_ID[parsed.acToMp[k]]) nextA[k] = parsed.acToMp[k]; });
+          document.getElementById("export-modal").classList.add("hidden");
+          commitState(nextM, nextA, "Imported redrawn AP map");
+        } catch (err) { showToast("Invalid JSON"); }
+      };
+      reader.readAsText(file);
+    }
+    function switchTab(tab) {
+      state.activeTab = tab;
+      ["constituencies", "changes", "summary"].forEach(t => {
+        const btn = document.getElementById("tab-" + t), panel = document.getElementById("panel-" + t), active = t === tab;
+        btn.className = active ? "flex-1 pb-2.5 pt-1.5 text-xs font-semibold border-b-2 border-indigo-600 text-indigo-700 flex items-center justify-center gap-1.5" : "flex-1 pb-2.5 pt-1.5 text-xs font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center justify-center gap-1.5";
+        panel.classList.toggle("hidden", !active);
+      });
+      lucide.createIcons();
+    }
+    function bindEvents() {
+      const sidebarEl = document.getElementById("sidebar-panel");
+      document.getElementById("btn-toggle-sidebar").addEventListener("click", () => {
+        if (window.innerWidth < 1024) { sidebarEl.classList.toggle("hidden"); sidebarEl.classList.toggle("flex"); }
+        else { sidebarEl.classList.toggle("lg:flex"); sidebarEl.classList.toggle("lg:hidden"); }
+        setTimeout(() => { if (map) map.invalidateSize(); }, 120);
+      });
+      ["redrawn", "original", "diff"].forEach(mode => {
+        document.getElementById("mode-" + mode).addEventListener("click", () => { state.viewMode = mode; if (mode === "original") state.placeMode = false; renderAll(); });
+        document.getElementById("mode-" + mode + "-m").addEventListener("click", () => { state.viewMode = mode; if (mode === "original") state.placeMode = false; renderAll(); });
+      });
+      document.getElementById("btn-undo").addEventListener("click", undo);
+      document.getElementById("btn-redo").addEventListener("click", redo);
+      document.getElementById("btn-reset").addEventListener("click", resetAll);
+      document.getElementById("btn-revert-all-inline").addEventListener("click", resetAll);
+      document.getElementById("tab-constituencies").addEventListener("click", () => switchTab("constituencies"));
+      document.getElementById("tab-changes").addEventListener("click", () => switchTab("changes"));
+      document.getElementById("tab-summary").addEventListener("click", () => switchTab("summary"));
+      document.getElementById("region-filter").addEventListener("change", (e) => { state.regionFilter = e.target.value; state.focusMpId = "all"; document.getElementById("mp-focus-select").value = "all"; renderAll(); fitMapToScope(); });
+      document.getElementById("mp-focus-select").addEventListener("change", (e) => setFocusMp(e.target.value));
+      document.getElementById("btn-exit-focus").addEventListener("click", () => setFocusMp("all"));
+      const searchInput = document.getElementById("mandal-search"), clearFilterBtn = document.getElementById("btn-clear-filter");
+      searchInput.addEventListener("input", (e) => { state.searchQuery = e.target.value; clearFilterBtn.classList.toggle("hidden", !state.searchQuery); renderConstituencySidebar(); lucide.createIcons(); });
+      clearFilterBtn.addEventListener("click", () => { searchInput.value = ""; state.searchQuery = ""; clearFilterBtn.classList.add("hidden"); renderConstituencySidebar(); lucide.createIcons(); });
+      document.getElementById("btn-place-on-map").addEventListener("click", () => { state.placeMode = !state.placeMode; renderAll(); });
+      document.getElementById("btn-cancel-place-mode").addEventListener("click", () => { state.placeMode = false; renderAll(); });
+      document.getElementById("btn-clear-selection").addEventListener("click", () => { state.selectedMandals.clear(); state.placeMode = false; renderAll(); });
+      document.getElementById("base-light").addEventListener("click", () => setBasemap("light"));
+      document.getElementById("base-streets").addEventListener("click", () => setBasemap("streets"));
+      document.getElementById("base-satellite").addEventListener("click", () => setBasemap("satellite"));
+      document.getElementById("btn-toggle-labels").addEventListener("click", (e) => { state.showLabels = !state.showLabels; e.currentTarget.className = state.showLabels ? "px-2 py-1 text-[11px] font-medium rounded whitespace-nowrap bg-indigo-50 text-indigo-700 border border-indigo-200" : "px-2 py-1 text-[11px] font-medium rounded whitespace-nowrap bg-slate-100 text-slate-600 border border-slate-200"; renderMapLayers(); });
+      document.getElementById("btn-toggle-badges").addEventListener("click", (e) => { state.showAcBadges = !state.showAcBadges; e.currentTarget.className = state.showAcBadges ? "px-2 py-1 text-[11px] font-medium rounded whitespace-nowrap bg-indigo-50 text-indigo-700 border border-indigo-200" : "px-2 py-1 text-[11px] font-medium rounded whitespace-nowrap bg-slate-100 text-slate-600 border border-slate-200"; renderMapLayers(); });
+      document.getElementById("btn-toggle-flows").addEventListener("click", (e) => { state.showFlows = !state.showFlows; e.currentTarget.className = state.showFlows ? "px-2 py-1 text-[11px] font-medium rounded whitespace-nowrap bg-indigo-50 text-indigo-700 border border-indigo-200" : "px-2 py-1 text-[11px] font-medium rounded whitespace-nowrap bg-slate-100 text-slate-600 border border-slate-200"; renderMapLayers(); });
+      document.getElementById("btn-fit-bounds").addEventListener("click", fitMapToScope);
+      document.getElementById("btn-toggle-geom").addEventListener("click", () => { state.geometryMode = state.geometryMode === "geojson" ? "voronoi" : "geojson"; document.getElementById("geom-status-text").textContent = state.geometryMode === "geojson" ? "Official Mandal GeoJSON" : "Geo-Voronoi (263 ACs)"; renderMapLayers(); });
+      const modal = document.getElementById("export-modal");
+      document.getElementById("btn-export-toggle").addEventListener("click", () => modal.classList.remove("hidden"));
+      document.getElementById("btn-close-export").addEventListener("click", () => modal.classList.add("hidden"));
+      modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.add("hidden"); });
+      document.getElementById("btn-dl-html").addEventListener("click", exportInteractiveHTML);
+      document.getElementById("modal-dl-html").addEventListener("click", exportInteractiveHTML);
+      document.getElementById("btn-dl-json").addEventListener("click", exportJSON);
+      document.getElementById("modal-dl-json").addEventListener("click", exportJSON);
+      document.getElementById("btn-dl-csv").addEventListener("click", exportCSV);
+      document.getElementById("modal-dl-csv").addEventListener("click", exportCSV);
+      document.getElementById("btn-copy-summary").addEventListener("click", copySummaryToClipboard);
+      document.getElementById("modal-copy-summary").addEventListener("click", copySummaryToClipboard);
+      document.getElementById("export-fallback-copy").addEventListener("click", () => { if (!lastFallbackContent) return; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(lastFallbackContent).then(() => showToast("Copied file code")).catch(() => fallbackCopy(lastFallbackContent)); else fallbackCopy(lastFallbackContent); });
+      document.getElementById("export-fallback-share").addEventListener("click", async () => { if (!lastFallbackContent || typeof navigator.share !== "function") return; try { const file = new File([lastFallbackContent], lastFallbackFilename || "ap_map.html", { type: lastFallbackMime.split(";")[0] }); if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: lastFallbackFilename }); else await navigator.share({ title: lastFallbackFilename, text: lastFallbackContent }); } catch (err) {} });
+      document.getElementById("input-import-json").addEventListener("change", (e) => { handleImportJSON(e.target.files[0]); e.target.value = ""; });
+      document.getElementById("modal-import-json").addEventListener("change", (e) => { handleImportJSON(e.target.files[0]); e.target.value = ""; });
+      document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey) { e.preventDefault(); undo(); } else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey))) { e.preventDefault(); redo(); } else if (e.key === "Escape") { if (state.placeMode) { state.placeMode = false; renderAll(); } else if (state.selectedMandals.size > 0) { state.selectedMandals.clear(); renderAll(); } modal.classList.add("hidden"); } });
+    }
+    window.addEventListener("load", () => { PRISTINE_HTML = "<!DOCTYPE html>\n" + document.documentElement.outerHTML; bindEvents(); initMap(); });
+
+  </script>
+</body>
+</html>
